@@ -47,8 +47,21 @@ const server = http.createServer((req, res) => {
   }
   await page.screenshot({ path: path.join(outDir, "live_end.png"), fullPage: true });
   await page.click("#live-btn");
-  await page.waitForTimeout(1000);
+  // after stopping: the last rep replays from its own recording, with the skeleton over it
+  await page.waitForTimeout(4000);
+  const vstate = () => page.evaluate(() => { const v = document.getElementById("vid"), c = window.__lastJudged;
+    return { hidden: v.hidden, src: (v.currentSrc || "").slice(0, 5), duration: v.duration, time: Number(v.currentTime.toFixed(2)), ready: v.readyState,
+      size: [v.videoWidth, v.videoHeight], vt0: c && c.vt0, vs: c && c.vs, seg: c && c.seg, replay: document.getElementById("h-replay").textContent }; });
+  console.log("after stop:", JSON.stringify(await vstate()));
   await page.screenshot({ path: path.join(outDir, "live_stopped.png"), fullPage: true });
+  await page.click("#key");
+  await page.waitForTimeout(2500);
+  console.log("key:", JSON.stringify(await vstate()));
+  await page.locator("#stage").screenshot({ path: path.join(outDir, "live_rep_key.png") });
+  await page.click("#play");
+  await page.waitForTimeout(3000);
+  console.log("playing:", JSON.stringify(await vstate()));
+  await page.locator("#stage").screenshot({ path: path.join(outDir, "live_rep_play.png") });
   console.log(logs.filter((l) => /error|warn/i.test(l)).slice(0, 20).join("\n"));
   await browser.close();
   server.close();

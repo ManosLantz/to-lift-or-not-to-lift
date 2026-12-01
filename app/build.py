@@ -1,9 +1,13 @@
-"""Build the phone judge page: dist/index.html (judge-core.js inlined) + the files it loads.
+"""Build the phone judge page: index.html (judge-core.js and pose-core.js inlined) + the files it loads.
 
-    python build.py --judges <dir: rules.json transformer.json cnn.json> --movenet <dir: movenet-thunder.json/.bin>
-                    --parity test/parity_pipeline.json --example wc24_m83b_045 --attempts attempts.csv --out dist
+    python build.py --judges <dir: rules.json transformer.json cnn.json>
+                    --movenet <dir: movenet-lightning.json/.bin, movenet-multipose.json/.bin>
+                    --parity <make_parity.py output with the example> --example wc24_m93b_053 --attempts attempts.csv
+                    [--standalone] --out dist
 
-The MoveNet weights are published as base64 text chunks (the artifact host serves only web media types).
+Judges' weights ship as float16 (pack_judges.py; outputs change by < 1e-3). MoveNet weights ship as .bin with
+--standalone (any web server) and as base64 text chunks otherwise (the claude.ai artifact host serves only web
+media types).
 """
 import argparse
 import base64
@@ -11,6 +15,8 @@ import csv
 import json
 import shutil
 from pathlib import Path
+
+from pack_judges import pack16
 
 HERE = Path(__file__).parent
 MEETS = {"wc24": "IPF World Classic Open 2024", "wjr25": "IPF Sub-Junior & Junior Worlds 2025",
@@ -56,16 +62,24 @@ def main():
 
     for name in ("rules.json", "transformer.json", "cnn.json"):
         d = json.loads((Path(a.judges) / name).read_text(encoding="utf-8"))
+        if name != "rules.json":
+            d = pack16(d)
         (out / "judges" / name).write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     if Path(a.cal).exists():
         shutil.copy(a.cal, out / "judges" / "movenet_cal.json")
 
-    # MoveNet Thunder (one person's joints) and MultiPose Lightning (everyone: finds the lifter)
-    for model, sub in (("movenet-thunder", "thunder"), ("movenet-multipose", "multipose")):
+    # MoveNet Lightning (one person's joints; as accurate as Thunder for the judges, 3.6x faster, 4.6 MB)
+    # and MultiPose Lightning (everyone: finds the lifter)
+    for model, sub in (("movenet-lightning", "single"), ("movenet-multipose", "multipose")):
         d = out / "movenet" / sub
         d.mkdir(parents=True)
         mj = json.loads((Path(a.movenet) / f"{model}.json").read_text(encoding="utf-8"))
         blob = b"".join((Path(a.movenet) / p).read_bytes() for g in mj["weightsManifest"] for p in g["paths"])
+        if a.standalone:
+            (d / "weights.bin").write_bytes(blob)
+            mj["weightsManifest"] = [{"paths": ["weights.bin"], "weights": [w for g in mj["weightsManifest"] for w in g["weights"]]}]
+            (d / "model.json").write_text(json.dumps(mj, separators=(",", ":")), encoding="utf-8")
+            continue
         b64 = base64.b64encode(blob).decode("ascii")
         step = int(a.chunk_mb * 1e6) // 4 * 4
         chunks = []

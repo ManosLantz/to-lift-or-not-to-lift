@@ -1,6 +1,7 @@
 // The page's pose passes (pose-core.js) in Node on the WebAssembly backend: decode clips with ffmpeg at
 // 15 frames a second and write the same dump as e2e.js (keypoints, lifter boxes, people).
-//   node run_pose.js <movenet dir: movenet-thunder.json/.bin, movenet-multipose.json/.bin> <out dir> <lift|auto> clip.webm ...
+//   node run_pose.js <movenet dir: movenet-lightning.json/.bin, movenet-multipose.json/.bin> <out dir> <lift|auto> clip.webm ...
+//   (SINGLE=movenet-thunder for Thunder)
 // Needs @tensorflow/tfjs and @tensorflow/tfjs-backend-wasm (NODE_PATH to their node_modules).
 const fs = require("fs");
 const path = require("path");
@@ -26,7 +27,8 @@ async function load(name) {
 }
 (async () => {
   await tf.setBackend("wasm"); await tf.ready();
-  const models = { thunder: await load("movenet-thunder"), multi: await load("movenet-multipose") };
+  const singleName = process.env.SINGLE || "movenet-lightning";        // the page's model (or movenet-thunder)
+  const models = { single: await load(singleName), multi: await load(process.env.MULTI || "movenet-multipose") };
   const P = PoseCore.create(tf, models, 15);
   for (const clip of clips) {
     const t0 = Date.now();

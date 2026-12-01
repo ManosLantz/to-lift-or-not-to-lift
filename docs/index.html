@@ -80,6 +80,8 @@ details li { margin: 3px 0; }
 .reason { margin: 0; color: var(--ink); font-size: 14px; }
 .stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
 .stage canvas { display: block; width: 100%; height: auto; max-width: 100%; }
+.stage video { display: block; width: 100%; height: auto; background: #000; }
+.stage.has-video canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .controls { display: flex; align-items: center; gap: 10px; }
 .controls input[type=range] { flex: 1; min-width: 0; accent-color: var(--white-light); }
 .icon { width: 44px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); cursor: pointer; font: 600 14px/1 var(--display); letter-spacing: .06em; }
@@ -99,10 +101,10 @@ details li { margin: 3px 0; }
 .btn.live[aria-pressed="true"] .dot { background: #fff; box-shadow: none; }
 .reps { display: flex; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
 .rep { display: inline-flex; align-items: center; gap: 4px; font: 600 13px/1 var(--display); letter-spacing: .06em; text-transform: uppercase;
-  padding: 6px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+  padding: 6px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--ink); cursor: pointer; }
+.rep[aria-pressed="true"] { border-color: var(--ink); background: var(--line); }
 .rep i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .rep i.white { background: var(--white-light); } .rep i.red { background: var(--red-light); }
-.offscreen { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .lamp, .bar > i { transition: none; } }
 </style>
 
@@ -163,7 +165,10 @@ details li { margin: 3px 0; }
 
   <section aria-labelledby="h-replay">
     <h2 id="h-replay">Replay</h2>
-    <div class="stage"><canvas id="view" width="640" height="360" aria-label="Replay of the lift with the skeleton the referees saw"></canvas></div>
+    <div class="stage" id="stage">
+      <video id="vid" muted playsinline preload="auto" hidden></video>
+      <canvas id="view" width="640" height="360" aria-label="Replay of the lift with the skeleton the referees saw"></canvas>
+    </div>
     <p class="note" id="tap-hint" hidden style="margin-top:6px">Skeleton on the wrong person? Tap the lifter in the picture to run it again.</p>
     <div class="controls" style="margin-top:8px">
       <button type="button" class="icon" id="play" aria-label="Play">PLAY</button>
@@ -479,6 +484,37 @@ details li { margin: 3px 0; }
       for (let j = 0; j < 17; j++) if (shift[j]) { out[i][j][0] += shift[j] * ux / n; out[i][j][1] += shift[j] * uy / n; }
     }
     return out;
+  }
+
+  // ------------------------------------------------------------------ compact weights
+  /** Judges' weight arrays may ship as float16 in base64 ({shape, f16}); unpack -> {shape, data: Float32Array}. */
+  let H2F = null;
+  function halfToFloat(h) {
+    const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff;
+    if (e === 0) return s * Math.pow(2, -14) * (f / 1024);
+    if (e === 31) return f ? NaN : s * Infinity;
+    return s * Math.pow(2, e - 15) * (1 + f / 1024);
+  }
+  function b64bytes(str) {
+    if (typeof Buffer !== "undefined" && typeof window === "undefined") return new Uint8Array(Buffer.from(str, "base64"));
+    const bin = atob(str), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function unpack(o) {
+    if (Array.isArray(o)) return o.map(unpack);
+    if (o && typeof o === "object") {
+      if (typeof o.f16 === "string") {
+        if (!H2F) { H2F = new Float32Array(65536); for (let h = 0; h < 65536; h++) H2F[h] = halfToFloat(h); }
+        const bytes = b64bytes(o.f16), n = bytes.length >> 1, data = new Float32Array(n);
+        for (let i = 0; i < n; i++) data[i] = H2F[bytes[2 * i] | (bytes[2 * i + 1] << 8)];
+        return { shape: o.shape, data };
+      }
+      const r = {};
+      for (const k of Object.keys(o)) r[k] = unpack(o[k]);
+      return r;
+    }
+    return o;
   }
 
   function torso_tilt(sig) {
@@ -912,7 +948,7 @@ details li { margin: 3px 0; }
   }
 
   const api = { KP, LIFTS, pyRound, median, percentile, savgol, fill_gaps, smooth, median3, median_filter, find_peaks,
-    make_signals, adapt_keypoints, classify_lift, bar_signal, find_lift, compute, sequence, torso_tilt, ruleBook, transformer, transformerNet,
+    make_signals, adapt_keypoints, unpack, classify_lift, bar_signal, find_lift, compute, sequence, torso_tilt, ruleBook, transformer, transformerNet,
     cnn, cnnNet, panel, erf, gelu };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.JudgeCore = api;
@@ -945,14 +981,17 @@ details li { margin: 3px 0; }
       if (half > Math.max(W, H) / 2) return null;
       return { yMin: (cy - half) / H, xMin: (cx - half) / W, yMax: (cy + half) / H, xMax: (cx + half) / W };
     }
-    function cropInput(frame, crop) {               // frame: H x W x 3 tensor
+    // the single-person model: MoveNet Thunder (256 x 256 input) or Lightning (192 x 192, ~3x faster)
+    const single = models.single || models.thunder;
+    const inSize = (m) => (m && m.inputs && m.inputs[0] && m.inputs[0].shape && m.inputs[0].shape[1] > 0 ? m.inputs[0].shape[1] : POSE);
+    function cropInput(frame, crop, size = POSE) {   // frame: H x W x 3 tensor
       return tf.tidy(() => tf.image.cropAndResize(frame.toFloat().expandDims(0), [[crop.yMin, crop.xMin, crop.yMax, crop.xMax]], [0],
-        [POSE, POSE], "bilinear", 0).toInt());
+        [size, size], "bilinear", 0).toInt());
     }
-    /** One person's 17 joints [x, y, score] (pixels): MoveNet Thunder on a square crop. */
+    /** One person's 17 joints [x, y, score] (pixels): the single-person MoveNet on a square crop. */
     async function poseFrame(frame, crop) {
-      const [H, W] = frame.shape, input = cropInput(frame, crop);
-      const out = models.thunder.execute(input);
+      const [H, W] = frame.shape, input = cropInput(frame, crop, inSize(single));
+      const out = single.execute(input);
       const d = await out.data();
       input.dispose(); out.dispose();
       const kp = [];
@@ -964,7 +1003,7 @@ details li { margin: 3px 0; }
     }
     /** Everyone in the frame: [{box: [x0, y0, x1, y1], kp: 17 x [x, y, score], score}] (MoveNet MultiPose). */
     async function peopleFrame(frame) {
-      const [H, W] = frame.shape, crop = initCrop(H, W), input = cropInput(frame, crop);
+      const [H, W] = frame.shape, crop = initCrop(H, W), input = cropInput(frame, crop, inSize(models.multi));
       const out = models.multi.execute(input);
       const d = await out.data();
       input.dispose(); out.dispose();
@@ -1226,7 +1265,7 @@ details li { margin: 3px 0; }
   const FPS = 15, MAX_S = 40, POSE = 256;
   const SKELETON = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]];
   let liftChoice = "auto", judges = null, model = null, modelLoading = null, current = null, playing = false, raf = 0;
-  let lastPose = null;                 // the latest analysed video: {pose, video}; a new lift choice re-judges it
+  let lastPose = null;                 // the latest analysed video: {pose, src}; a new lift choice re-judges it
   let shownIndex = 0;                  // frame index on the replay canvas (a tap there picks the lifter)
 
   // ------------------------------------------------------------------ lift choice
@@ -1236,7 +1275,7 @@ details li { margin: 3px 0; }
     if (live && live.running) return;                     // live: the next rep is judged as this lift
     if (lastPose && liftChoice !== "auto" && !(current && current.pose === lastPose.pose && current.lift === liftChoice)) {
       $("lift-pick").hidden = true;
-      judgeAndShow(lastPose.pose, liftChoice, lastPose.video);
+      judgeAndShow(lastPose.pose, liftChoice, lastPose.src);
     }
   }));
 
@@ -1249,15 +1288,16 @@ details li { margin: 3px 0; }
   // the three referees, and the correction that makes MoveNet joints look like the YOLO-pose ones they learned from
   const judgesReady = Promise.all([getJson("judges/rules.json"), getJson("judges/transformer.json"), getJson("judges/cnn.json"),
     getJson("judges/movenet_cal.json").catch(() => null)])
-    .then(([rules, transformer, cnn, cal]) => (judges = { rules, transformer, cnn, cal }));
+    .then(([rules, transformer, cnn, cal]) => (judges = { rules, transformer: J.unpack(transformer), cnn: J.unpack(cnn), cal }));
   function b64bytes(s) {
     const bin = atob(s), out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  // MoveNet graph models; their weights come as base64 text files next to the page
+  // MoveNet graph models: model.json + weights.bin, or (inside a claude.ai artifact) weights as base64 text files
   async function loadGraph(dir) {
     const mj = await getJson(dir + "/model.json");
+    if (!mj.b64_chunks) return tf.loadGraphModel(dir + "/model.json");
     const parts = await Promise.all(mj.b64_chunks.map(async (c) => {
       const r = await fetch(dir + "/" + c);
       if (!r.ok) throw new Error("The pose model could not be loaded (" + r.status + ")");
@@ -1270,16 +1310,17 @@ details li { margin: 3px 0; }
       weightData: weightData.buffer, format: mj.format, generatedBy: mj.generatedBy, convertedBy: mj.convertedBy,
       signature: mj.signature, userDefinedMetadata: mj.userDefinedMetadata }));
   }
-  /** {thunder: one person's joints on a crop, multi: everyone in the frame (finds the lifter)} */
+  /** {single: one person's joints on a crop (MoveNet Lightning), multi: everyone in the frame (finds the lifter)} */
   function loadModel() {
     if (!modelLoading) modelLoading = (async () => {
       if (typeof tf === "undefined") throw new Error("The pose library could not be loaded. Check the connection and reload the page.");
       let backend = "webgl";
       try { if (!(await tf.setBackend("webgl"))) throw new Error("no webgl"); } catch (e) { backend = "cpu"; await tf.setBackend("cpu"); }
       await tf.ready();
-      const [thunder, multi] = await Promise.all([loadGraph("movenet/thunder"), loadGraph("movenet/multipose")]);
-      tf.tidy(() => { thunder.execute(tf.zeros([1, POSE, POSE, 3], "int32")); multi.execute(tf.zeros([1, POSE, POSE, 3], "int32")); });
-      model = { thunder, multi, backend };
+      const [single, multi] = await Promise.all([loadGraph("movenet/single"), loadGraph("movenet/multipose")]);
+      const sz = single.inputs[0].shape[1] > 0 ? single.inputs[0].shape[1] : 192;
+      tf.tidy(() => { single.execute(tf.zeros([1, sz, sz, 3], "int32")); multi.execute(tf.zeros([1, POSE, POSE, 3], "int32")); });
+      model = { single, multi, backend };
       return model;
     })();
     modelLoading.catch(() => { modelLoading = null; });                      // allow a retry
@@ -1296,6 +1337,9 @@ details li { margin: 3px 0; }
   }
 
   // ------------------------------------------------------------------ video -> keypoints
+  // one visible <video> (the stage) plays the clip or the camera; the skeleton is drawn on a canvas laid over it
+  const vid = $("vid");
+  function showVideo(on) { vid.hidden = !on; $("stage").classList.toggle("has-video", on); }
   function videoError(video) {
     const code = video.error ? video.error.code : 0;
     return new Error("This video could not be opened here" + (code ? " (media error " + code + ")" : "") +
@@ -1311,17 +1355,21 @@ details li { margin: 3px 0; }
   }
   async function seek(video, t) {
     if (Math.abs(video.currentTime - t) < 1e-3 && video.readyState >= 2) return;
-    const p = once(video, "seeked"); video.currentTime = t; await p;
+    const p = once(video, "seeked"); video.currentTime = Math.max(0, t); await p;
   }
-  let lastVideo = null;
-  async function openVideo(file) {
-    if (lastVideo) {
-      if (current && current.video === lastVideo) current.video = null;   // its replay falls back to the skeleton alone
-      lastVideo.pause(); if (lastVideo.src.startsWith("blob:")) URL.revokeObjectURL(lastVideo.src); lastVideo.remove();
-    }
+  let vidUrl = null;                                  // the blob: address of the chosen video file
+  function releaseVideo() {
+    stopReplay();
+    if (current) { current.video = null; if (vidUrl && current.src === vidUrl) current.src = null; }   // replays as a skeleton
     lastPose = null;
+    vid.pause(); vid.srcObject = null; vid.removeAttribute("src");
+    if (vidUrl) { URL.revokeObjectURL(vidUrl); vidUrl = null; }
+  }
+  async function openVideo(file) {
+    releaseVideo();
     try {
-      return await openVideoAt(URL.createObjectURL(file));
+      vidUrl = URL.createObjectURL(file);
+      return await openVideoAt(vidUrl);
     } catch (e) {
       // some pages may not play blob: addresses; the same bytes as a data: address (videos up to ~80 MB)
       if (file.size > 80e6) throw e;
@@ -1331,30 +1379,27 @@ details li { margin: 3px 0; }
     }
   }
   async function openVideoAt(url) {
-    if (lastVideo) lastVideo.remove();
-    const video = document.createElement("video");
-    video.muted = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.preload = "auto";
-    video.className = "offscreen";
-    document.body.appendChild(video);                                   // some phones only decode attached videos
-    lastVideo = video;
-    const meta = once(video, "loadedmetadata");
-    video.src = url;
-    video.load();
+    showVideo(true);
+    vid.srcObject = null;
+    const meta = once(vid, "loadedmetadata");
+    vid.src = url;
+    vid.load();
     await meta;
-    try { await video.play(); } catch (e) { /* muted inline play is allowed; if not, seeking still works */ }
-    video.pause();
-    await seek(video, 0);
-    video.addEventListener("seeked", () => {                             // scrubbing a judged video redraws it
-      if (!playing && current && current.video === video) frameAt(current, Math.round(video.currentTime * FPS));
-    });
-    return video;
+    try { await vid.play(); } catch (e) { /* muted inline play is allowed; if not, seeking still works */ }
+    vid.pause();
+    await seek(vid, 0);
+    return vid;
   }
+  vid.addEventListener("seeked", () => {             // scrubbing a judged video redraws its skeleton
+    if (!playing && current && current.video === vid) frameAt(current, frameOf(current, vid.currentTime));
+  });
+  vid.addEventListener("ended", () => { if (playing) stopReplay(); });
 
   let lastFile = null, lastPeople = null;      // the latest video, and everyone found in it (first pass)
   /** file: the video; at: optional {x, y, i}: the lifter tapped on the replay (frame pixels, frame index). */
   let runId = 0;                                // a newer video (or tap) cancels the analysis in progress
   async function analyseFile(file, at) {
-    if (live && live.running) stopLive();
+    if (live && live.running) stopLive(true);
     const run = ++runId;
     if (asking) { const a = asking; asking = null; a.resolve(0); }
     stopReplay();
@@ -1365,18 +1410,21 @@ details li { margin: 3px 0; }
     let video;
     try {
       [video] = await Promise.all([openVideo(file), loadModel(), judgesReady]);
-    } catch (e) { status(e.message || String(e), 0, true); return; }
+    } catch (e) { if (run === runId) status(e.message || String(e), 0, true); return; }
+    if (run !== runId) return;
     if (!(video.duration > 0) || !Number.isFinite(video.duration)) {          // some recordings report no duration until read to the end
       try { video.currentTime = 1e6; await once(video, "seeked", 8000); } catch (e) { /* keep what we have */ }
     }
     const dur = Math.min(Number.isFinite(video.duration) ? video.duration : 0, MAX_S);
     if (!(dur > 1.5)) { status("This video is too short. Film from just before the rep starts until it ends.", 0, true); return; }
-    const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+    const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
     const W = Math.round(video.videoWidth * scale), H = Math.round(video.videoHeight * scale);
     const work = document.createElement("canvas"); work.width = W; work.height = H;
-    const ctx = work.getContext("2d", { willReadFrequently: true });
-    const view = $("view"), vctx = view.getContext("2d");
-    view.width = W; view.height = H;
+    // a GPU canvas: frames go from the video to the pose model without a copy through the processor (WebGL)
+    const ctx = work.getContext("2d", { willReadFrequently: model.backend === "cpu" });
+    fitOverlay(W, H);
+    const view = $("view"), vctx = view.getContext("2d"), s = view.width / W;
+    vctx.clearRect(0, 0, view.width, view.height);
     const n = Math.floor(dur * FPS);
     const t0 = performance.now();
 
@@ -1390,9 +1438,9 @@ details li { margin: 3px 0; }
     };
     let done = 0;
     const askLifter = async ({ i, boxes }) => {               // several people look like the lifter: the lifter says who
-      const frame = await readFrame(i); frame.dispose();
+      const frame = await readFrame(i); frame.dispose();               // the stage shows that frame
       window.__askFrame = i;                                          // for testing
-      return askWho(work, boxes);
+      return askWho(boxes);
     };
     let res;
     try {
@@ -1401,21 +1449,22 @@ details li { margin: 3px 0; }
       const eta = done > 5 ? ` · about ${Math.ceil((performance.now() - t0) / done * (n1 + n - done) / 1000)} s left` : "";
       if (stage === "people") {
         if (done % 3 !== 1) return;
-        vctx.drawImage(work, 0, 0); vctx.strokeStyle = "rgba(247,246,239,.8)"; vctx.lineWidth = 2;
-        for (const p of info.people) vctx.strokeRect(p.box[0], p.box[1], p.box[2] - p.box[0], p.box[3] - p.box[1]);
+        vctx.clearRect(0, 0, view.width, view.height); vctx.strokeStyle = "rgba(247,246,239,.8)"; vctx.lineWidth = Math.max(2, 2 * s);
+        for (const p of info.people) vctx.strokeRect(p.box[0] * s, p.box[1] * s, (p.box[2] - p.box[0]) * s, (p.box[3] - p.box[1]) * s);
         status("Finding the lifter" + eta, 0.03 + 0.9 * done / (n1 + n));
       } else if (i % 3 === 0 || i === n - 1) {
-        vctx.drawImage(work, 0, 0); drawSkeleton(vctx, info.kp.map((p) => [p[0], p[1]]), info.kp.map((p) => p[2]), 1, "rgba(247,246,239,.9)");
+        vctx.clearRect(0, 0, view.width, view.height); drawSkeleton(vctx, info.kp, info.kp.map((p) => p[2]), s, "rgba(247,246,239,.9)");
         shownIndex = i;
         status(`Reading the lifter's joints: frame ${i + 1} of ${n}` + eta, 0.03 + 0.9 * done / (n1 + n));
       }
     } });
-    } catch (e) { if (e.message === "cancelled") return; throw e; }
+    } catch (e) { if (run !== runId || e.message === "cancelled") return; throw e; }
+    if (run !== runId) return;
     lastPeople = { file, n, people: res.people };
     window.__lastPeople = { frames: res.people };                    // for testing
     const pose = { t: res.t, kps: res.kps, conf: res.conf, W, H, scale, boxes: res.boxes, swaps: res.swaps, source: "movenet" };
-    lastPose = { pose, video };
-    judgeAndShow(pose, liftChoice, video);
+    lastPose = { pose, src: vidUrl };
+    judgeAndShow(pose, liftChoice, vidUrl);
   }
 
   // ------------------------------------------------------------------ judging
@@ -1442,7 +1491,7 @@ details li { margin: 3px 0; }
     const panel = J.panel(rules, cnn, tfr);
     return { sig, lift, auto, seg, f, rules, cnn, tf: tfr, panel };
   }
-  function judgeAndShow(pose, lift, video) {
+  function judgeAndShow(pose, lift, src) {
     status("The referees are judging…", 0.95);
     setTimeout(() => {
       let r;
@@ -1450,21 +1499,21 @@ details li { margin: 3px 0; }
       $("tap-hint").hidden = false;
       if (r.error) {
         status(r.error, 1, true);
-        if (r.needLift) offerLifts(pose, video);
+        if (r.needLift) offerLifts(pose, src);
         return;
       }
-      current = Object.assign(r, { pose, video, example: false });
+      current = Object.assign(r, { pose, src, video: null, example: false });
       window.__lastJudged = current;                               // for testing
       $("status").hidden = true;
       $("h-board").textContent = "Your " + r.lift + (r.auto ? " · recognised automatically, tap the right lift above if not" : "");
       show(current);
     }, 30);
   }
-  function offerLifts(pose, video) {
+  function offerLifts(pose, src) {
     const box = $("lift-pick"); box.replaceChildren(); box.hidden = false;
     for (const l of J.LIFTS) {
       const b = document.createElement("button"); b.type = "button"; b.className = "icon"; b.style.width = "auto"; b.style.padding = "0 14px";
-      b.textContent = l.toUpperCase(); b.addEventListener("click", () => { box.hidden = true; judgeAndShow(pose, l, video); });
+      b.textContent = l.toUpperCase(); b.addEventListener("click", () => { box.hidden = true; judgeAndShow(pose, l, src); });
       box.appendChild(b);
     }
   }
@@ -1571,7 +1620,19 @@ details li { margin: 3px 0; }
     svg.appendChild(key);
   }
 
-  // ------------------------------------------------------------------ replay
+  // ------------------------------------------------------------------ replay: the video plays itself, the skeleton is drawn over it
+  // The overlay canvas has the picture's size on screen (sharp lines); drawing is in frame pixels times view.width / frameW.
+  let frameW = 640, frameH = 360;
+  function fitOverlay(W, H) {
+    frameW = W; frameH = H;
+    const v = $("view"), cw = $("stage").clientWidth, k = Math.min(2, window.devicePixelRatio || 1);
+    v.width = cw > 0 ? Math.round(Math.min(1600, cw * k)) : W;
+    v.height = Math.round(v.width * H / W);
+    window.__frame = { W, H };                                                   // for testing
+  }
+  const toFrame = (e) => { const b = $("view").getBoundingClientRect(); return [(e.clientX - b.left) / b.width * frameW, (e.clientY - b.top) / b.height * frameH]; };
+  const vtime = (r, f) => (r.vt0 || 0) + f / FPS * (r.vs || 1);                  // video time of frame f
+  const frameOf = (r, t) => Math.round((t - (r.vt0 || 0)) / (r.vs || 1) * FPS * 1000) / 1000;   // frame (fractional) at video time t
   function drawSkeleton(c, kp, conf, s, color) {
     c.lineWidth = Math.max(2, 3 * s); c.lineCap = "round"; c.strokeStyle = color;
     for (const [a, b] of SKELETON) {
@@ -1586,70 +1647,106 @@ details li { margin: 3px 0; }
       c.beginPath(); c.arc(p[0] * s, p[1] * s, Math.max(2.5, 4 * s), 0, 7); c.fill();
     }
   }
-  function frameAt(r, i) {
-    const view = $("view"), c = view.getContext("2d");
-    i = Math.max(0, Math.min(r.sig.t.length - 1, i));
-    if (r.video && !r.example) {
-      c.drawImage(r.video, 0, 0, view.width, view.height);
-    } else {
+  /** The skeleton the referees saw at frame f (fractional: between two frames), over the video or a dark platform. */
+  function frameAt(r, f) {
+    const view = $("view"), c = view.getContext("2d"), n = r.sig.t.length, s = view.width / r.pose.W;
+    f = Math.max(0, Math.min(n - 1, f));
+    const i = Math.round(f), i0 = Math.floor(f), w = f - i0;
+    if (r.video) c.clearRect(0, 0, view.width, view.height);
+    else {
       c.fillStyle = "#101314"; c.fillRect(0, 0, view.width, view.height);
       c.strokeStyle = "#2b3133"; c.lineWidth = 2; const fy = Math.round(view.height * 0.88);
       c.beginPath(); c.moveTo(0, fy); c.lineTo(view.width, fy); c.stroke();
     }
+    const A = r.sig.kps[i0], B = r.sig.kps[Math.min(n - 1, i0 + 1)];
+    const kp = w > 0.01 ? A.map((p, j) => [p[0] + (B[j][0] - p[0]) * w, p[1] + (B[j][1] - p[1]) * w]) : A;
     const inLift = i >= r.seg.start && i <= r.seg.end;
-    drawSkeleton(c, r.sig.kps[i], null, 1, inLift ? "rgba(247,246,239,.95)" : "rgba(152,161,157,.8)");
+    drawSkeleton(c, kp, null, s, inLift ? "rgba(247,246,239,.95)" : "rgba(152,161,157,.8)");
     if (i === r.seg.key) {
-      c.fillStyle = "rgba(227,58,44,.9)"; c.font = "600 16px Barlow Condensed, sans-serif";
-      c.fillText(r.lift === "deadlift" ? "LOCKOUT" : "BOTTOM", 12, 24);
+      const fs = Math.round(Math.max(16, view.width / 26));
+      c.font = `600 ${fs}px Barlow Condensed, sans-serif`;
+      const label = r.lift === "deadlift" ? "LOCKOUT" : "BOTTOM";
+      c.fillStyle = "rgba(14,16,17,.6)"; c.fillRect(8, 8, c.measureText(label).width + fs * 0.8, fs * 1.4);
+      c.fillStyle = "#e33a2c"; c.fillText(label, 8 + fs * 0.4, 8 + fs * 1.05);
     }
-    $("scrub").value = String(Math.round(1000 * i / Math.max(1, r.sig.t.length - 1)));
+    $("scrub").value = String(Math.round(1000 * f / Math.max(1, n - 1)));
     shownIndex = i;
   }
-  function stopReplay() { playing = false; cancelAnimationFrame(raf); $("play").textContent = "PLAY"; if (current && current.video) current.video.pause(); }
+  function stopReplay() {
+    playing = false; cancelAnimationFrame(raf); $("play").textContent = "PLAY";
+    if (!(live && live.running)) vid.pause();
+  }
+  /** Show result r on the stage: its video (r.src) with the skeleton over it, or the skeleton alone. */
   function setupReplay(r) {
     stopReplay();
-    const view = $("view");
-    if (r.example) { view.width = r.pose.W; view.height = r.pose.H; }
+    fitOverlay(r.pose.W, r.pose.H);
+    r.video = r.src ? vid : null;
+    showVideo(!!r.video);
     const first = Math.max(0, r.seg.start - FPS);
     r.cursor = first;
-    if (r.video && !r.example) {
-      frameAt(r, Math.round(r.video.currentTime * FPS));
-      r.video.currentTime = r.sig.t[first];                       // the seeked handler draws the frame
-    } else frameAt(r, first);
-  }
-  function tick(r, last) {
-    if (!playing) return;
-    raf = requestAnimationFrame((now) => {
-      if (r.video && !r.example) {
-        const i = Math.round(r.video.currentTime * FPS);
-        frameAt(r, i);
-        if (r.video.ended || i >= r.sig.t.length - 1) { stopReplay(); return; }
-      } else {
-        if (now - last >= 1000 / FPS) { r.cursor++; frameAt(r, r.cursor); last = now; }
-        if (r.cursor >= Math.min(r.sig.t.length - 1, r.seg.end + FPS)) { stopReplay(); return; }
+    frameAt(r, first);
+    if (!r.video) return;
+    const go = async () => {
+      if (current !== r || !r.video) return;
+      if (!Number.isFinite(vid.duration)) {           // a live recording knows its length only once read to the end
+        try { vid.currentTime = 1e6; await once(vid, "seeked", 8000); } catch (e) { /* seek anyway */ }
       }
-      tick(r, last);
-    });
+      if (current === r && r.video) vid.currentTime = Math.max(0, vtime(r, first));   // the seeked handler draws it
+    };
+    if (vid.src !== r.src || vid.srcObject) {
+      vid.srcObject = null; vid.src = r.src; vid.load();
+      once(vid, "loadedmetadata").then(go, () => { r.src = null; r.video = null; if (current === r) { showVideo(false); frameAt(r, first); } });
+    } else go();
+  }
+  function tick(r) {
+    const endF = Math.min(r.sig.t.length - 1, r.seg.end + FPS);
+    if (r.video) {                                   // the video plays itself; each new video frame gets its skeleton
+      const draw = (t) => {
+        if (!playing || current !== r) return;
+        const f = frameOf(r, t);
+        frameAt(r, f);
+        if (f >= endF) { stopReplay(); return; }
+        if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback((now, m) => draw(m.mediaTime));
+        else raf = requestAnimationFrame(() => draw(vid.currentTime));
+      };
+      draw(vid.currentTime);
+      return;
+    }
+    let last = performance.now();                    // skeleton only: real time, smoothed between frames
+    const step = (now) => {
+      if (!playing || current !== r) return;
+      r.cursor = Math.min(endF, r.cursor + (now - last) / 1000 * FPS); last = now;
+      frameAt(r, r.cursor);
+      if (r.cursor >= endF) { stopReplay(); return; }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
   }
   $("play").addEventListener("click", () => {
-    const r = current; if (!r) return;
+    const r = current; if (!r || (live && live.running)) return;
     if (playing) { stopReplay(); return; }
     playing = true; $("play").textContent = "STOP";
-    if (r.video && !r.example) {
-      if (Math.round(r.video.currentTime * FPS) >= Math.min(r.sig.t.length - 1, r.seg.end + FPS)) r.video.currentTime = r.sig.t[Math.max(0, r.seg.start - FPS)];
-      r.video.play().catch(() => {});
-    } else if (r.cursor >= Math.min(r.sig.t.length - 1, r.seg.end + FPS)) r.cursor = Math.max(0, r.seg.start - FPS);
-    tick(r, performance.now());
+    const startF = Math.max(0, r.seg.start - FPS), endF = Math.min(r.sig.t.length - 1, r.seg.end + FPS);
+    if (r.video) {
+      if (frameOf(r, vid.currentTime) >= endF - 0.5) vid.currentTime = Math.max(0, vtime(r, startF));
+      vid.play().catch(() => {});
+    } else if (r.cursor >= endF) r.cursor = startF;
+    tick(r);
   });
   $("scrub").addEventListener("input", () => {
-    const r = current; if (!r) return; stopReplay();
-    const i = Math.round(Number($("scrub").value) / 1000 * (r.sig.t.length - 1));
-    if (r.video && !r.example) r.video.currentTime = r.sig.t[i]; else { r.cursor = i; frameAt(r, i); }
+    const r = current; if (!r || (live && live.running)) return; stopReplay();
+    const f = Number($("scrub").value) / 1000 * (r.sig.t.length - 1);
+    if (r.video) vid.currentTime = Math.max(0, vtime(r, f)); else { r.cursor = f; frameAt(r, f); }
   });
   $("key").addEventListener("click", () => {
-    const r = current; if (!r) return; stopReplay();
-    if (r.video && !r.example) r.video.currentTime = r.sig.t[r.seg.key]; else { r.cursor = r.seg.key; frameAt(r, r.seg.key); }
+    const r = current; if (!r || (live && live.running)) return; stopReplay();
+    if (r.video) vid.currentTime = Math.max(0, vtime(r, r.seg.key)); else { r.cursor = r.seg.key; frameAt(r, r.seg.key); }
   });
+  let resizeT = 0;                                   // the phone turned: redraw the overlay at its new size
+  window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
+    if (live && live.running) { fitOverlay(live.W, live.H); drawLive(live); }
+    else if (current && !asking && $("status").hidden) { fitOverlay(current.pose.W, current.pose.H); frameAt(current, current.video ? frameOf(current, vid.currentTime) : current.cursor || 0); }
+  }, 150); });
 
   // ------------------------------------------------------------------ inputs
   for (const id of ["rec", "pick"]) $(id).addEventListener("change", (e) => {
@@ -1659,16 +1756,17 @@ details li { margin: 3px 0; }
   });
   // several people could be the lifter: draw them numbered, the viewer taps one (or its button)
   let asking = null;                                  // {boxes, resolve} while the question is open
-  function askWho(frameCanvas, boxes) {
-    const v = $("view"), c = v.getContext("2d");
-    c.drawImage(frameCanvas, 0, 0, v.width, v.height);
+  function askWho(boxes) {
+    const v = $("view"), c = v.getContext("2d"), s = v.width / frameW;
+    c.clearRect(0, 0, v.width, v.height);
     const lw = Math.max(2, v.width / 240), fs = Math.round(Math.max(16, v.width / 22));
     boxes.forEach((b, k) => {
-      c.strokeStyle = "#f1c232"; c.lineWidth = lw; c.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
-      c.fillStyle = "#f1c232"; c.fillRect(b[0], b[1], fs * 1.3, fs * 1.3);
-      c.fillStyle = "#111"; c.font = `700 ${fs}px Barlow Condensed, sans-serif`; c.fillText(String(k + 1), b[0] + fs * 0.35, b[1] + fs * 1.05);
+      const x = b[0] * s, y = b[1] * s;
+      c.strokeStyle = "#f1c232"; c.lineWidth = lw; c.strokeRect(x, y, (b[2] - b[0]) * s, (b[3] - b[1]) * s);
+      c.fillStyle = "#f1c232"; c.fillRect(x, y, fs * 1.3, fs * 1.3);
+      c.fillStyle = "#111"; c.font = `700 ${fs}px Barlow Condensed, sans-serif`; c.fillText(String(k + 1), x + fs * 0.35, y + fs * 1.05);
     });
-    $("view").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
     return new Promise((resolve) => {
       asking = { boxes, resolve };
       window.__asking = { boxes };                                   // for testing
@@ -1689,8 +1787,7 @@ details li { margin: 3px 0; }
     a.resolve(k);
   }
   $("view").addEventListener("click", (e) => {
-    const v = $("view"), b = v.getBoundingClientRect();
-    const x = (e.clientX - b.left) / b.width * v.width, y = (e.clientY - b.top) / b.height * v.height;
+    const [x, y] = toFrame(e);                        // frame pixels
     if (live && live.running) { live.tracker.tap(x, y); return; }   // live: follow the person tapped
     if (asking) {                                     // the smallest numbered box around the tap
       let best = -1, area = Infinity;
@@ -1699,29 +1796,103 @@ details li { margin: 3px 0; }
       return;
     }
     // after judging: tap the lifter on the replay to run the video again, following the person there
-    if (!lastFile || $("tap-hint").hidden) return;
+    if (!lastFile || $("tap-hint").hidden || !current || current.live) return;
     analyseFile(lastFile, { x, y, i: shownIndex }).catch((err) => status("Something went wrong: " + (err.message || err), 0, true));
   });
 
   // ------------------------------------------------------------------ live judge (camera; needs a page allowed to use it)
-  let live = null;                     // {stream, video, tracker, buf, lastKeyT, reps, running}
+  // The camera plays in the stage's <video> by itself. The pose models read its frames as fast as they can (at most
+  // LIVE_FPS a second) and only the skeleton overlay waits for them. Each judged rep keeps its own recording.
+  const LIVE_PX = 480, LIVE_FPS = 20, KEEP_CLIPS = 12;
+  let live = null;                     // {stream, tracker, buf, lastKeyT, reps, running, W, H, clock, scaleT, seg, view, flash}
+  let liveStarting = false;
   // shown where the camera may be used (inside an app's frame it usually may not: Chrome tells us up front)
   const camOk = !(document.featurePolicy && document.featurePolicy.allowsFeature && !document.featurePolicy.allowsFeature("camera"));
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && camOk) $("live-btn").hidden = false;
-  $("live-btn").addEventListener("click", () => { if (live && live.running) stopLive(); else startLive(); });
-  function stopLive() {
-    if (!live) return;
-    live.running = false;
-    for (const tr of live.stream ? live.stream.getTracks() : []) tr.stop();
-    if (live.video) live.video.remove();
+  $("live-btn").addEventListener("click", () => {
+    if (live && live.running) stopLive();
+    else if (!liveStarting) startLive().catch((e) => {
+      liveStarting = false;
+      if (live && live.running) stopLive(true);
+      else { const so = vid.srcObject; if (so && so.getTracks) for (const tr of so.getTracks()) tr.stop(); vid.srcObject = null; }
+      status("The live judge stopped: " + (e.message || e), 0, true);
+    });
+  });
+
+  // recordings for the replay: one runs while you lift and is kept (and a new one started) when a rep is judged
+  const SAFARI = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  // H.264 or VP8: phones encode them in hardware (VP9 often in software, which would slow the pose models down)
+  const REC_TYPES = SAFARI ? ["video/mp4", "video/webm"] : ["video/webm;codecs=h264", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+  function startRecorder(L) {
+    if (typeof MediaRecorder === "undefined") return null;
+    const type = REC_TYPES.find((x) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x));
+    let rec;
+    try { rec = new MediaRecorder(L.stream, Object.assign({ videoBitsPerSecond: 1.5e6 }, type ? { mimeType: type } : {})); } catch (e) { return null; }
+    const seg = { rec, t0: L.clock(), chunks: [] };
+    seg.url = new Promise((res) => {
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) seg.chunks.push(e.data); };
+      rec.onstop = () => res(seg.chunks.length ? URL.createObjectURL(new Blob(seg.chunks, { type: rec.mimeType || type || "video/webm" })) : null);
+      rec.onerror = () => res(null);
+    });
+    rec.onstart = () => { seg.t0 = L.clock(); };
+    try { rec.start(); } catch (e) { return null; }
+    return seg;
+  }
+  /** Stop a recording: keep -> a promise of its address, else thrown away. */
+  function endRecorder(seg, keep) {
+    if (!seg) return null;
+    try { if (seg.rec.state !== "inactive") seg.rec.stop(); } catch (e) { /* stopped already */ }
+    if (keep) return seg.url;
+    seg.url.then((u) => u && URL.revokeObjectURL(u));
+    return null;
+  }
+  function dropClips(L) {
+    for (const rp of L.reps) { if (rp.clip) rp.clip.then((u) => u && URL.revokeObjectURL(u)); rp.clip = null; rp.result.src = null; }
+  }
+
+  function stopLive(quiet) {
+    if (!live || !live.running) return;
+    const L = live;
+    L.running = false;
+    L.seg = endRecorder(L.seg, false);
+    for (const tr of L.stream ? L.stream.getTracks() : []) tr.stop();
+    vid.pause(); vid.srcObject = null;
     $("live-btn").setAttribute("aria-pressed", "false");
     $("live-btn").lastChild.textContent = "Live judge";
     $("h-replay").textContent = "Replay";
-    if (current && current.live) setupReplay(current);
     $("status").hidden = true;
+    if (quiet) return;
+    if (L.reps.length) showRep(L, L.reps.length - 1).catch(() => {});   // the last rep, with its video
+    else if (current) setupReplay(current);
+    else showVideo(false);
+  }
+  async function showRep(L, k) {
+    const rp = L.reps[k]; if (!rp) return;
+    if (L.running) stopLive(true);
+    const run = runId;
+    const r = rp.result;
+    r.src = rp.clip ? await rp.clip : null;
+    if (run !== runId || live !== L) return;                     // something else took the stage meanwhile
+    current = r;
+    window.__lastJudged = r;                                     // for testing
+    $("h-board").textContent = `Live · rep ${k + 1}: ${r.lift}` + (r.auto ? " (recognised automatically)" : "");
+    $("h-replay").textContent = "Replay · rep " + (k + 1);
+    document.querySelectorAll("#reps .rep").forEach((b, j) => b.setAttribute("aria-pressed", String(j === k)));
+    show(r);
+  }
+
+  function nextCameraFrame() {
+    return new Promise((res) => {
+      let done = false;
+      const go = () => { if (!done) { done = true; res(); } };
+      if (document.hidden) { document.addEventListener("visibilitychange", go, { once: true }); return; }   // paused in the background
+      if (vid.requestVideoFrameCallback) { vid.requestVideoFrameCallback(go); setTimeout(go, 150); }
+      else requestAnimationFrame(go);
+    });
   }
   async function startLive() {
-    runId++;                                                       // stops a video analysis in progress
+    const run = ++runId;                                           // stops a video analysis in progress
+    liveStarting = true;
     if (asking) { const a = asking; asking = null; a.resolve(0); }
     stopReplay();
     $("lift-pick").hidden = true; $("tap-hint").hidden = true;
@@ -1729,54 +1900,94 @@ details li { margin: 3px 0; }
     let stream;
     try {
       [stream] = await Promise.all([navigator.mediaDevices.getUserMedia({ audio: false,
-        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } }), loadModel(), judgesReady]);
+        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }), loadModel(), judgesReady]);
     } catch (e) {
+      liveStarting = false;
       const blocked = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
       status(blocked ? "This page can't use the camera live here (blocked by the browser or the app showing it). Use Record to film a rep instead."
         : "The camera could not start: " + (e.message || e), 0, true);
       return;
     }
-    const video = document.createElement("video");
-    video.muted = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.className = "offscreen";
-    document.body.appendChild(video);
-    video.srcObject = stream;
-    try { await video.play(); } catch (e) { /* autoplay of a muted camera stream is allowed */ }
-    if (!video.videoWidth) await once(video, "loadedmetadata").catch(() => {});
-    const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
-    const W = Math.round(video.videoWidth * scale), H = Math.round(video.videoHeight * scale);
+    liveStarting = false;
+    if (run !== runId) { for (const tr of stream.getTracks()) tr.stop(); return; }
+    if (live) dropClips(live);                                     // the previous session's recordings
+    releaseVideo();
+    showVideo(true);
+    vid.srcObject = stream;
+    try { await vid.play(); } catch (e) { /* a muted camera stream may play inline */ }
+    if (!vid.videoWidth) await once(vid, "loadedmetadata").catch(() => {});
+    const scale = Math.min(1, LIVE_PX / Math.max(vid.videoWidth, vid.videoHeight));
+    const W = Math.round(vid.videoWidth * scale), H = Math.round(vid.videoHeight * scale);
     const work = document.createElement("canvas"); work.width = W; work.height = H;
-    const ctx = work.getContext("2d", { willReadFrequently: true });
-    const view = $("view"), vctx = view.getContext("2d");
-    view.width = W; view.height = H;
+    const wctx = work.getContext("2d", { willReadFrequently: model.backend === "cpu" });
+    fitOverlay(W, H);
     const P = PoseCore.create(tf, model, FPS);
-    live = { stream, video, tracker: P.liveTracker({ W, H, lift: liftChoice }), buf: [], lastKeyT: -Infinity, reps: [], running: true, W, H };
+    const scaleT = window.__liveTimeScale || 1, t0 = performance.now();      // test hook: a slowed-down camera
+    const L = live = { stream, tracker: P.liveTracker({ W, H, lift: liftChoice, every: 8 }), buf: [], lastKeyT: -Infinity, reps: [],
+      running: true, W, H, scaleT, clock: () => (performance.now() - t0) / 1000 * scaleT, seg: null, view: null, flash: null };
+    L.seg = startRecorder(L);
     $("live-btn").setAttribute("aria-pressed", "true");
     $("live-btn").lastChild.textContent = "Stop";
     $("reps").replaceChildren(); $("reps").hidden = true;
     $("h-board").textContent = "Live · do a rep, the referees judge it when you finish";
     $("h-replay").textContent = "Live camera";
-    view.scrollIntoView({ behavior: "smooth", block: "center" });
-    const L = live, t0 = performance.now(), scaleT = window.__liveTimeScale || 1;   // test hook: slowed-down camera
-    let lastTry = 0, frames = 0;
+    status("Live · starting…", 1);
+    $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
+    let lastTry = 0, lastFrame = 0, lastStatus = performance.now(), frames = 0;
     while (L.running) {
-      ctx.drawImage(video, 0, 0, W, H);
-      const frame = tf.browser.fromPixels(work), tt = (performance.now() - t0) / 1000 * scaleT;
-      const r = await L.tracker.step(frame);
-      frame.dispose();
+      await nextCameraFrame();
+      if (!L.running) break;
+      const now = performance.now();
+      if (now - lastFrame < 1000 / LIVE_FPS - 5) continue;          // enough for the referees; spares the battery
+      lastFrame = now;
+      wctx.drawImage(vid, 0, 0, W, H);
+      const tt = L.clock(), frame = tf.browser.fromPixels(work);
+      let r;
+      try { r = await L.tracker.step(frame); } finally { frame.dispose(); }
       if (!L.running) break;
       L.buf.push({ t: tt, kp: r.kp });
       while (L.buf.length && L.buf[0].t < tt - MAX_S) L.buf.shift();
-      vctx.drawImage(work, 0, 0);
-      if (r.unsure && r.lifterBox) { vctx.strokeStyle = "rgba(241,194,50,.9)"; vctx.lineWidth = 2; vctx.strokeRect(r.lifterBox[0], r.lifterBox[1], r.lifterBox[2] - r.lifterBox[0], r.lifterBox[3] - r.lifterBox[1]); }
-      drawSkeleton(vctx, r.kp.map((p) => [p[0], p[1]]), r.kp.map((p) => p[2]), 1, "rgba(247,246,239,.95)");
-      const fsz = Math.round(Math.max(14, W / 28));
-      vctx.font = `600 ${fsz}px Barlow Condensed, sans-serif`; vctx.fillStyle = "rgba(14,16,17,.65)"; vctx.fillRect(8, 8, fsz * 6.2, fsz * 1.5);
-      vctx.fillStyle = r.unsure ? "#f1c232" : "#e33a2c"; vctx.fillText(r.unsure ? "TAP THE LIFTER" : "● LIVE", 8 + fsz * 0.4, 8 + fsz * 1.1);
+      L.view = r;
+      drawLive(L);
       frames++;
-      const fps = frames / ((performance.now() - t0) / 1000);
-      status(`Live · ${fps.toFixed(0)} frames a second` + (r.unsure ? " · not sure who is lifting: tap the lifter" : " · watching for a rep"), undefined);
+      if (now - lastStatus > 1000) {
+        status(`Live · ${Math.round(frames * 1000 / (now - lastStatus))} frames a second` +
+          (r.unsure ? " · not sure who is lifting: tap the lifter" : " · watching for a rep"), undefined);
+        frames = 0; lastStatus = now;
+      }
       if (tt - lastTry >= 0.5) { lastTry = tt; liveJudge(L); }
-      await new Promise((res) => setTimeout(res, 0));             // let the page breathe
+    }
+  }
+  /** The overlay on the camera: the lifter's skeleton, a label, and the last rep's three lights for a few seconds. */
+  function drawLive(L) {
+    const v = $("view"), c = v.getContext("2d"), s = v.width / L.W, r = L.view;
+    c.clearRect(0, 0, v.width, v.height);
+    if (r) {
+      if (r.unsure && r.lifterBox) {
+        const b = r.lifterBox; c.strokeStyle = "rgba(241,194,50,.9)"; c.lineWidth = Math.max(2, 2 * s);
+        c.strokeRect(b[0] * s, b[1] * s, (b[2] - b[0]) * s, (b[3] - b[1]) * s);
+      }
+      drawSkeleton(c, r.kp, r.kp.map((p) => p[2]), s, "rgba(247,246,239,.95)");
+    }
+    const fs = Math.round(Math.max(14, v.width / 26)), label = r && r.unsure ? "TAP THE LIFTER" : "● LIVE";
+    c.font = `600 ${fs}px Barlow Condensed, sans-serif`;
+    c.fillStyle = "rgba(14,16,17,.65)"; c.fillRect(8, 8, c.measureText(label).width + fs * 0.8, fs * 1.5);
+    c.fillStyle = r && r.unsure ? "#f1c232" : "#e33a2c"; c.fillText(label, 8 + fs * 0.4, 8 + fs * 1.1);
+    const fl = L.flash;
+    if (fl && performance.now() < fl.until) {                      // big enough to read from the platform
+      const R = Math.round(Math.min(v.width * 0.07, v.height * 0.11)), gap = Math.round(R * 0.7), tf_ = Math.round(R * 0.95);
+      const cy = Math.round(v.height * 0.06 + R * 1.3), x0 = (v.width - 6 * R - 2 * gap) / 2;
+      c.fillStyle = "rgba(14,16,17,.62)";
+      const bx = x0 - R * 0.7, by = cy - R * 1.5, bw = 6 * R + 2 * gap + R * 1.4, bh = R * 2.9 + tf_ * 1.5;
+      if (c.roundRect) { c.beginPath(); c.roundRect(bx, by, bw, bh, R * 0.4); c.fill(); } else c.fillRect(bx, by, bw, bh);
+      fl.lights.forEach((red, k) => {
+        c.beginPath(); c.arc(x0 + R + k * (2 * R + gap), cy, R, 0, 7);
+        c.fillStyle = red ? "#e33a2c" : "#f7f6ef"; c.fill();
+      });
+      c.font = `700 ${tf_}px Barlow Condensed, sans-serif`; c.textAlign = "center";
+      c.fillStyle = fl.no ? "#ff8a7c" : "#f7f6ef";
+      c.fillText(`REP ${fl.n} · ${fl.no ? "NO LIFT" : "GOOD LIFT"}`, v.width / 2, cy + R + tf_ * 1.15);
+      c.textAlign = "start";
     }
   }
   /** Judge the last finished rep in the live buffer (once): resampled to 15 frames a second like a video. */
@@ -1796,21 +2007,40 @@ details li { margin: 3px 0; }
     const pose = { t, kps, conf, W: L.W, H: L.H, source: "movenet" };
     let l, r;
     try { l = locate(pose, liftChoice); } catch (e) { return; }
-    if (l.error || !l.seg.complete || l.seg.end > n - 1 - FPS) return;    // no finished rep yet (or still moving)
+    if (l.error || !l.seg.complete || l.seg.end > n - 1 - FPS) {      // no finished rep yet (or still moving)
+      // a long recording with no lift in it starts over (it would only fill the memory)
+      if (l.error && L.seg && L.clock() - L.seg.t0 > 60) { endRecorder(L.seg, false); L.seg = startRecorder(L); }
+      return;
+    }
     const keyT = T0 + t[l.seg.key];
     if (keyT <= L.lastKeyT + 2.5) return;                                // judged already (reps are seconds apart)
     L.lastKeyT = keyT;
     try { r = referee(l); } catch (e) { return; }
-    current = Object.assign(r, { pose, video: null, example: false, live: true });
-    window.__lastJudged = current;                                       // for testing
-    $("h-board").textContent = `Live · rep ${L.reps.length + 1}: ${r.lift}` + (r.auto ? " (recognised automatically)" : "");
-    showLights(current);
-    L.reps.push(r.panel);
-    const chip = document.createElement("span"); chip.className = "rep";
-    chip.append(Object.assign(document.createElement("b"), { textContent: "#" + L.reps.length }));
+    // keep the recording that holds this rep (if it began before the rep did) and start the next one
+    const seg = L.seg, keep = !!(seg && seg.t0 <= T0 + t[l.seg.start] - 0.5);
+    const clip = endRecorder(seg, keep);
+    L.seg = startRecorder(L);
+    const k = L.reps.length;
+    const res = Object.assign(r, { pose, src: null, video: null, example: false, live: true,
+      vt0: keep ? (T0 - seg.t0) / L.scaleT : 0, vs: 1 / L.scaleT });
+    current = res;
+    window.__lastJudged = res;                                           // for testing
+    L.reps.push({ result: res, clip });
+    if (L.reps.length > KEEP_CLIPS) {                                    // only the latest recordings stay in memory
+      const old = L.reps[L.reps.length - 1 - KEEP_CLIPS];
+      if (old.clip) { old.clip.then((u) => u && URL.revokeObjectURL(u)); old.clip = null; }
+    }
+    $("h-board").textContent = `Live · rep ${k + 1}: ${r.lift}` + (r.auto ? " (recognised automatically)" : "");
+    showLights(res);
+    L.flash = { lights: r.panel.lights, no: r.panel.no, n: k + 1, until: performance.now() + 6000 };
+    const chip = document.createElement("button");
+    chip.type = "button"; chip.className = "rep"; chip.setAttribute("aria-pressed", "false");
+    chip.setAttribute("aria-label", `Rep ${k + 1}, ${r.panel.no ? "no lift" : "good lift"}: show it`);
+    chip.append(Object.assign(document.createElement("b"), { textContent: "#" + (k + 1) }));
     for (const red of r.panel.lights) chip.append(Object.assign(document.createElement("i"), { className: red ? "red" : "white" }));
+    chip.addEventListener("click", () => { showRep(L, k).catch(() => {}); });
     $("reps").append(chip); $("reps").hidden = false;
-    const cut = T0 + t[r.seg.end] + 1;                                   // forget the judged rep and its last second
+    const cut = T0 + t[l.seg.end] + 1;                                   // forget the judged rep and its last second
     while (L.buf.length && L.buf[0].t < cut) L.buf.shift();
   }
 
@@ -1823,7 +2053,7 @@ details li { margin: 3px 0; }
       const pose = { t: ex.t, kps, conf: ex.conf.map((row) => row.map((c) => (c === null ? 0 : c))), W: ex.W, H: ex.H };
       const r = judge(pose, ex.lift);
       if (r.error) throw new Error(r.error);
-      current = Object.assign(r, { pose, video: null, example: true, refLights: ex.ref_lights, refText: ex.ref_text });
+      current = Object.assign(r, { pose, src: null, video: null, example: true, refLights: ex.ref_lights, refText: ex.ref_text });
       $("h-board").textContent = "Example · " + ex.lift + (ex.meet ? ", " + ex.meet : "") + " · skeleton only";
       show(current);
     } catch (e) {

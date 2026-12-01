@@ -1,18 +1,18 @@
 {
- "shoulder_width": 0.861,
- "hip_width": 0.972,
+ "shoulder_width": 0.883,
+ "hip_width": 0.988,
  "along": {
-  "l_shoulder": -0.024,
-  "r_shoulder": -0.024,
-  "l_elbow": 0.009,
-  "r_elbow": 0.009,
-  "l_wrist": 0.01,
-  "r_wrist": 0.01,
-  "l_hip": -0.052,
-  "r_hip": -0.052,
-  "l_knee": -0.023,
-  "r_knee": -0.023,
-  "l_ankle": -0.04,
-  "r_ankle": -0.04
+  "l_shoulder": -0.013,
+  "r_shoulder": -0.013,
+  "l_elbow": 0.003,
+  "r_elbow": 0.003,
+  "l_wrist": 0.016,
+  "r_wrist": 0.016,
+  "l_hip": -0.048,
+  "r_hip": -0.048,
+  "l_knee": -0.021,
+  "r_knee": -0.021,
+  "l_ankle": -0.039,
+  "r_ankle": -0.039
  }
 }

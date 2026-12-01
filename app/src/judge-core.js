@@ -295,6 +295,37 @@
     return out;
   }
 
+  // ------------------------------------------------------------------ compact weights
+  /** Judges' weight arrays may ship as float16 in base64 ({shape, f16}); unpack -> {shape, data: Float32Array}. */
+  let H2F = null;
+  function halfToFloat(h) {
+    const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, f = h & 0x3ff;
+    if (e === 0) return s * Math.pow(2, -14) * (f / 1024);
+    if (e === 31) return f ? NaN : s * Infinity;
+    return s * Math.pow(2, e - 15) * (1 + f / 1024);
+  }
+  function b64bytes(str) {
+    if (typeof Buffer !== "undefined" && typeof window === "undefined") return new Uint8Array(Buffer.from(str, "base64"));
+    const bin = atob(str), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function unpack(o) {
+    if (Array.isArray(o)) return o.map(unpack);
+    if (o && typeof o === "object") {
+      if (typeof o.f16 === "string") {
+        if (!H2F) { H2F = new Float32Array(65536); for (let h = 0; h < 65536; h++) H2F[h] = halfToFloat(h); }
+        const bytes = b64bytes(o.f16), n = bytes.length >> 1, data = new Float32Array(n);
+        for (let i = 0; i < n; i++) data[i] = H2F[bytes[2 * i] | (bytes[2 * i + 1] << 8)];
+        return { shape: o.shape, data };
+      }
+      const r = {};
+      for (const k of Object.keys(o)) r[k] = unpack(o[k]);
+      return r;
+    }
+    return o;
+  }
+
   function torso_tilt(sig) {
     const h = sig.mid("l_hip", "r_hip"), sh = sig.mid("l_shoulder", "r_shoulder");
     return h.map((p, i) => Math.atan2(Math.abs(p[0] - sh[i][0]), p[1] - sh[i][1]) * 180 / Math.PI);
@@ -726,7 +757,7 @@
   }
 
   const api = { KP, LIFTS, pyRound, median, percentile, savgol, fill_gaps, smooth, median3, median_filter, find_peaks,
-    make_signals, adapt_keypoints, classify_lift, bar_signal, find_lift, compute, sequence, torso_tilt, ruleBook, transformer, transformerNet,
+    make_signals, adapt_keypoints, unpack, classify_lift, bar_signal, find_lift, compute, sequence, torso_tilt, ruleBook, transformer, transformerNet,
     cnn, cnnNet, panel, erf, gelu };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.JudgeCore = api;

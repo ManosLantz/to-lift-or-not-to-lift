@@ -23,14 +23,17 @@
       if (half > Math.max(W, H) / 2) return null;
       return { yMin: (cy - half) / H, xMin: (cx - half) / W, yMax: (cy + half) / H, xMax: (cx + half) / W };
     }
-    function cropInput(frame, crop) {               // frame: H x W x 3 tensor
+    // the single-person model: MoveNet Thunder (256 x 256 input) or Lightning (192 x 192, ~3x faster)
+    const single = models.single || models.thunder;
+    const inSize = (m) => (m && m.inputs && m.inputs[0] && m.inputs[0].shape && m.inputs[0].shape[1] > 0 ? m.inputs[0].shape[1] : POSE);
+    function cropInput(frame, crop, size = POSE) {   // frame: H x W x 3 tensor
       return tf.tidy(() => tf.image.cropAndResize(frame.toFloat().expandDims(0), [[crop.yMin, crop.xMin, crop.yMax, crop.xMax]], [0],
-        [POSE, POSE], "bilinear", 0).toInt());
+        [size, size], "bilinear", 0).toInt());
     }
-    /** One person's 17 joints [x, y, score] (pixels): MoveNet Thunder on a square crop. */
+    /** One person's 17 joints [x, y, score] (pixels): the single-person MoveNet on a square crop. */
     async function poseFrame(frame, crop) {
-      const [H, W] = frame.shape, input = cropInput(frame, crop);
-      const out = models.thunder.execute(input);
+      const [H, W] = frame.shape, input = cropInput(frame, crop, inSize(single));
+      const out = single.execute(input);
       const d = await out.data();
       input.dispose(); out.dispose();
       const kp = [];
@@ -42,7 +45,7 @@
     }
     /** Everyone in the frame: [{box: [x0, y0, x1, y1], kp: 17 x [x, y, score], score}] (MoveNet MultiPose). */
     async function peopleFrame(frame) {
-      const [H, W] = frame.shape, crop = initCrop(H, W), input = cropInput(frame, crop);
+      const [H, W] = frame.shape, crop = initCrop(H, W), input = cropInput(frame, crop, inSize(models.multi));
       const out = models.multi.execute(input);
       const d = await out.data();
       input.dispose(); out.dispose();

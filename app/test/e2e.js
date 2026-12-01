@@ -59,7 +59,7 @@ const server = http.createServer((req, res) => {
         if (yolo && yolo.rows[name]) {
           const fr = await page.evaluate(() => window.__askFrame), r = yolo.rows[name].kps[yolo.trim[name].k0 + (fr || 0)];
           if (r && r[22] !== null) {
-            const hx = (r[22] + r[24]) / 2, hy = (r[23] + r[25]) / 2, W = await page.evaluate(() => document.getElementById("view").width), sx = W / 640;
+            const hx = (r[22] + r[24]) / 2, hy = (r[23] + r[25]) / 2, W = await page.evaluate(() => (window.__frame || { W: 640 }).W), sx = W / 640;
             let bd = Infinity; st.ask.boxes.forEach((b, j) => { const d = Math.hypot((b[0] + b[2]) / 2 - hx * sx, (b[1] + b[3]) / 2 - hy * sx); if (d < bd) { bd = d; k = j; } });
           }
         }

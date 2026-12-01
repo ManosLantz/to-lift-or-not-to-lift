@@ -10,8 +10,10 @@ good lift and, for a no-lift, predict the referee card (red / blue / yellow).
 **https://manoslantz.github.io/to-lift-or-not-to-lift/**: film one squat, bench press or deadlift (or
 choose a video). The page finds the lifter's skeleton (MoveNet, TensorFlow.js) and three referees
 trained on the competitions below (learned rule book, 1D CNN, pose transformer) each give a light; it
-shows the card and the measurements behind them. "Live judge" judges reps straight from the camera.
-Everything runs on the phone, the video is not uploaded. Details: [`app/README.md`](app/README.md).
+shows the card and the measurements behind them, and replays the video with the skeleton drawn over the
+lifter. "Live judge" judges reps straight from the camera and keeps each rep's video for a replay.
+Everything runs on the phone, the video is not uploaded (the page downloads about 16 MB). Details:
+[`app/README.md`](app/README.md).
 
 ## How it works
 
@@ -112,6 +114,6 @@ python -m pytest                  # unit tests (synthetic videos and stick-figur
 | `app/` | the phone page: the pipeline and judges in JavaScript, MoveNet lifter tracking, build and tests ([`app/README.md`](app/README.md)) |
 | `docs/` | the built page, served by GitHub Pages |
 
-Third-party models in `docs/`: MoveNet Thunder and MultiPose Lightning (Google, Apache 2.0) in the
+Third-party models in `docs/`: MoveNet Lightning and MultiPose Lightning (Google, Apache 2.0) in the
 TensorFlow.js conversions of [@vladmandic/human-models](https://github.com/vladmandic/human-models);
 TensorFlow.js (Apache 2.0) is loaded from jsDelivr.

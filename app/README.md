@@ -12,24 +12,35 @@ Two passes over the video, like `plj.pose` + `plj.lifter`:
    down for bench) without its squat hand cue, which MultiPose's hand positions next to the plates made
    pick spotters. Runner-up at least 0.6 x the best: the page asks "who is lifting?". A tap on the
    replay re-runs following the person tapped.
-2. MoveNet Thunder, every frame (15 per second), on a square crop that follows the lifter's joints; when
-   it drifts off the pass-1 lifter it is aimed at them again. Thunder's joints are always the ones kept
-   (pass 1's are coarser: 0.07 vs 0.04 body units from YOLO on a deadlift clip).
+2. MoveNet Lightning, every frame (15 per second), on a square crop that follows the lifter's joints;
+   when it drifts off the pass-1 lifter it is aimed at them again. Its joints are always the ones kept
+   (pass 1's are coarser). Lightning rather than Thunder: on 22 broadcast clips (after the correction
+   below) its joints are a little further from YOLO's (0.067 vs 0.059 body units), but the panel's
+   verdict matched the verdict on YOLO joints as often or more (17/21 vs 14/20), and it is 3.6x faster
+   and 8 MB smaller.
+
+The replay plays the video with the skeleton the referees saw (smoothed, corrected joints) drawn over it,
+between two pose frames interpolated, so it follows the person at the video's own frame rate.
 
 On 22 broadcast clips (trimmed to the lift; YOLO + plj.lifter as the reference): deadlifts always found;
 squats are crowded with spotters, so the page asks (the lifter among the choices in 8/8); MultiPose misses
 some lying bench lifters. Phone videos of one lifter are the easy case.
 
 Live mode (the "Live judge" button, only where the page may use the camera, e.g. GitHub Pages; not inside
-the Claude app): the same two models one frame at a time (pose-core `liveTracker`: MultiPose every 4th
-frame, Thunder every frame), a 40 s buffer resampled to 15 frames a second, and a rep is judged once it
-has ended for a second. Tap the picture to switch to another person.
+the Claude app): the camera plays in the page by itself and the skeleton is drawn over it as fast as the
+models run (at most 20 frames a second; pose-core `liveTracker`: MultiPose every 8th frame, Lightning
+every frame, frames read at 480 px through a GPU canvas). A 40 s buffer is resampled to 15 frames a
+second, and a rep is judged once it has ended for a second: its three lights show over the camera for
+6 s and it gets a chip below the lights. Each rep keeps its own recording (MediaRecorder, restarted after
+every judged rep; the last 12 are kept), so after Stop, or a tap on a chip, the rep replays as video with
+the skeleton over it. Tap the picture to switch to another person.
 
 MoveNet's joints are corrected towards the YOLO-pose convention the judges learned from
 (`test/movenet_cal.json`, judge-core `adapt_keypoints`): shoulders pulled together (MoveNet's sit ~16 %
 wider, which made the body unit too big), hips slightly, and each joint shifted along the body axis.
-Fitted on 18 broadcast clips (fit_calibration.js; joint distance to YOLO 0.068 -> 0.059 body units,
-bar travel bias -0.07 -> 0.00, knee angle at the bottom +4.6 -> +0.7 deg).
+Fitted on 18 broadcast clips for each model (fit_calibration.js; Thunder: joint distance to YOLO
+0.068 -> 0.059 body units, bar travel bias -0.07 -> 0.00, knee angle at the bottom +4.6 -> +0.7 deg;
+Lightning, the model the page uses, has its own fit: 0.067 after it, `test/movenet_cal.json`).
 
 ## Files
 
@@ -38,7 +49,8 @@ bar travel bias -0.07 -> 0.00, knee angle at the bottom +4.6 -> +0.7 deg).
 | `src/judge-core.js` | the Python pipeline and the three judges in plain JavaScript (browser and Node) |
 | `src/pose-core.js` | MoveNet passes, lifter tracking and choice, live tracker (browser and Node) |
 | `src/page.html` | the page (judge-core.js and pose-core.js are inlined by the build) |
-| `build.py` | writes `dist/`: `index.html`, `judges/*.json`, `movenet/` (model + weights as base64 text), `example.json` |
+| `build.py` | writes `dist/`: `index.html`, `judges/*.json`, `movenet/` (model + `weights.bin`, or base64 text for an artifact), `example.json` |
+| `pack_judges.py` | the transformer's and CNN's weights as float16 (3.5 -> 0.9 MB; outputs change by < 1e-3) |
 | `test/make_parity.py` | Python reference outputs (phone mode: one camera shot) for 12 competition attempts |
 | `test/parity.js` | the JavaScript pipeline against them (signals, segment, features, sequence) |
 | `test/make_rand_judges.py`, `test/judge_parity.js` | the transformer and CNN forward passes against PyTorch |
@@ -53,7 +65,7 @@ bar travel bias -0.07 -> 0.00, knee angle at the bottom +4.6 -> +0.7 deg).
 
 ```
 python -m plj.app_export                       # judges -> plj_shared/results/app (8_app_export.bat)
-python app/build.py --judges ../plj_shared/results/app --movenet <dir with movenet-thunder/-multipose .json+.bin> \
+python app/build.py --judges ../plj_shared/results/app --movenet <dir with movenet-lightning/-multipose .json+.bin> \
     --parity <make_parity.py output holding the example> --example wc24_m93b_053 --attempts <attempts.csv> --out app/dist
 node app/test/parity.js && node app/test/judge_parity.js ../plj_shared/results/app
 ```
@@ -67,10 +79,12 @@ headless Chromium) good 3-0 like the referees; live mode with a fake camera judg
 Where the lifter is tracked well, the MoveNet correction brings the judges' probabilities closer to what
 they give on YOLO joints (mean |p - p_YOLO| 0.145 -> 0.096 over 9 clips).
 
-MoveNet Thunder (`movenet-thunder.json` + `.bin`: int32 input 1 x 256 x 256 x 3, output 1 x 1 x 17 x 3
-as y, x, score) and MultiPose Lightning (`movenet-multipose.json`: same input, output 1 x 6 x 56 = 17 x
-(y, x, score) + box y0, x0, y1, x1, score) are TF.js graph models (the @vladmandic/human-models
-conversions). Their weights ship as base64 text because the artifact host serves only web media types.
+MoveNet Lightning (`movenet-lightning.json` + `.bin`: int32 input 1 x 192 x 192 x 3, output 1 x 1 x 17 x 3
+as y, x, score) and MultiPose Lightning (`movenet-multipose.json`: fed 1 x 256 x 256 x 3, output 1 x 6 x 56
+= 17 x (y, x, score) + box y0, x0, y1, x1, score) are TF.js graph models (the @vladmandic/human-models
+conversions). With `--standalone` the weights ship as `.bin`; for a claude.ai artifact as base64 text,
+because that host serves only web media types. The standalone page downloads about 16 MB (MoveNet 14 MB,
+judges 0.9 MB) plus TensorFlow.js from jsDelivr.
 
 ## Differences from the broadcast pipeline
 
