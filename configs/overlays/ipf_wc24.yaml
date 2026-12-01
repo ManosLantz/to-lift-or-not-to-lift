@@ -1,0 +1,19 @@
+# IPF World Classic Open 2024 broadcast (Druskininkai), 1280x720 download.
+# Black panel bottom-right; three light circles (white / red) with a small
+# card rectangle (red / blue / yellow) under each red light.
+frame_size: [1280, 720]
+lights:
+  - [1100, 660, 18, 18]
+  - [1140, 660, 18, 18]
+  - [1180, 660, 18, 18]
+cards:
+  - [1105, 686, 9, 6]
+  - [1145, 686, 9, 6]
+  - [1185, 686, 9, 6]
+panel:              # dark gaps between the circles and the strip under the cards
+  - [1125, 662, 8, 14]
+  - [1165, 662, 8, 14]
+  - [1100, 693, 100, 3]
+card_in_light: false
+min_display_s: 0.6
+sample_fps: 5

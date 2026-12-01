@@ -1,0 +1,106 @@
+# Competition streams for the lift / no-lift dataset.
+# All are full-session recordings of official IPF / EPF broadcasts on YouTube.
+# One whole competition is held out as the test set (see `test_competition` below).
+#
+# id          short name used for every file derived from this stream
+# url         YouTube link
+# competition competition name (the unit used for the train/test split)
+# session     weight classes / group shown in the stream
+# overlay     name of the referee-light calibration in configs/overlays/ (same broadcast = same file;
+#             without it, configs/overlays/<id>.yaml is used)
+# pilot       downloaded first and used to calibrate the overlay reader
+
+test_competition: EPF European Open Classic 2025
+
+streams:
+  - id: wc24_m93b
+    url: https://www.youtube.com/watch?v=6nvk-cdxnAY
+    competition: IPF World Classic Open 2024
+    session: Men 93 kg B-Group
+    overlay: ipf_wc24
+    pilot: true
+
+  - id: wc24_m105b
+    url: https://www.youtube.com/watch?v=S7X31wMFXn4
+    competition: IPF World Classic Open 2024
+    session: Men 105 kg B-Group
+    overlay: ipf_wc24
+
+  - id: wc24_w63b
+    url: https://www.youtube.com/watch?v=Q2oCXn46WrU
+    competition: IPF World Classic Open 2024
+    session: Women 63 kg B-Group
+    overlay: ipf_wc24
+
+  - id: wjr25_m93
+    url: https://www.youtube.com/watch?v=QfCh4ubexu4
+    competition: IPF World Sub-Junior & Junior 2025
+    session: Men Junior 93 kg
+    overlay: wjr25_m93
+
+  - id: eu25_m93_105a
+    url: https://www.youtube.com/watch?v=KVWuV0CyXiM
+    competition: EPF European Open Classic 2025
+    session: Men 93 & 105 kg A-Groups
+    overlay: eu25_m93_105a
+
+  # ---- added 28 Nov 2026 for the overnight run (same broadcasts = same light graphic) ----
+  - id: eu25_w63_69a
+    url: https://www.youtube.com/watch?v=7l8RkAdO1ZA
+    competition: EPF European Open Classic 2025
+    session: Women 63 & 69 kg A-Groups
+    overlay: eu25_m93_105a
+
+  - id: eu25_w57_m83b
+    url: https://www.youtube.com/watch?v=voqzUdqWXSk
+    competition: EPF European Open Classic 2025
+    session: Women 57 kg & Men 83 kg B-Groups
+    overlay: eu25_m93_105a
+
+  - id: eu25_m93b
+    url: https://www.youtube.com/watch?v=PyljKRrcQ_w
+    competition: EPF European Open Classic 2025
+    session: Men 93 kg B-Group
+    overlay: eu25_m93_105a
+
+  - id: wc24_m74b
+    url: https://www.youtube.com/watch?v=8iY_cY0Ew7o
+    competition: IPF World Classic Open 2024
+    session: Men 74 kg B-Group
+    overlay: ipf_wc24
+
+  - id: wc24_m83b
+    url: https://www.youtube.com/watch?v=erQHQYDagYU
+    competition: IPF World Classic Open 2024
+    session: Men 83 kg B-Group
+    overlay: ipf_wc24
+
+  - id: wc24_w57b
+    url: https://www.youtube.com/watch?v=wuVEOycFwqw
+    competition: IPF World Classic Open 2024
+    session: Women 57 kg B-Group
+    overlay: ipf_wc24
+
+  - id: wc24_w69b
+    url: https://www.youtube.com/watch?v=60IkRz4nUbk
+    competition: IPF World Classic Open 2024
+    session: Women 69 kg B-Group
+    overlay: ipf_wc24
+
+  - id: wc24_m120b
+    url: https://www.youtube.com/watch?v=SBC_Xqm7QQY
+    competition: IPF World Classic Open 2024
+    session: Men 120 kg B-Group
+    overlay: ipf_wc24
+
+  - id: wjr25_m83
+    url: https://www.youtube.com/watch?v=6s7dpwVNfoo
+    competition: IPF World Sub-Junior & Junior 2025
+    session: Men Junior 83 kg
+    overlay: wjr25_m93
+
+  - id: wjr25_w63
+    url: https://www.youtube.com/watch?v=fe4Gfj9TPIQ
+    competition: IPF World Sub-Junior & Junior 2025
+    session: Women Junior 63 kg
+    overlay: wjr25_m93

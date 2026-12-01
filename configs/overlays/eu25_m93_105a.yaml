@@ -1,0 +1,19 @@
+# EPF European Open Classic 2025 broadcast, 1280x720 download.
+# Black panel bottom-right with three large light circles (white / red) and a
+# card rectangle (red / blue / yellow) under each red light. Measured on the
+# step 2 samples (plj_shared/samples/eu25_m93_105a_*.mp4).
+frame_size: [1280, 720]
+lights:
+  - [1098, 633, 24, 24]
+  - [1138, 633, 24, 24]
+  - [1178, 633, 24, 24]
+cards:
+  - [1106, 662, 9, 6]
+  - [1146, 662, 9, 6]
+  - [1186, 662, 9, 6]
+panel:              # dark gaps between the circles
+  - [1127, 638, 6, 14]
+  - [1167, 638, 6, 14]
+card_in_light: false
+min_display_s: 0.6
+sample_fps: 5

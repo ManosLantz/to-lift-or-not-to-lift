@@ -1,0 +1,19 @@
+# IPF World Sub-Junior & Junior 2025 broadcast, 1280x720 download.
+# Black panel bottom-right; three light circles (white / red) with a small
+# card rectangle (red / blue / yellow) under each red light. Measured on the
+# step 2 samples (plj_shared/samples/wjr25_m93_*.mp4).
+frame_size: [1280, 720]
+lights:
+  - [1143, 658, 18, 18]
+  - [1171, 658, 18, 18]
+  - [1200, 658, 18, 18]
+cards:
+  - [1148, 678, 9, 5]
+  - [1176, 678, 9, 5]
+  - [1205, 678, 9, 5]
+panel:              # dark margins left and right of the circles
+  - [1129, 657, 8, 22]
+  - [1222, 657, 7, 22]
+card_in_light: false
+min_display_s: 0.6
+sample_fps: 5

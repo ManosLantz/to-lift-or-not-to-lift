@@ -1,0 +1,5 @@
+yt-dlp[default,deno]>=2026.11.23
+imageio-ffmpeg
+opencv-python
+numpy
+pyyaml

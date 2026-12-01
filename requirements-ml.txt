@@ -1,0 +1,10 @@
+# torch / torchvision are installed first from the CUDA 12.6 index (see 1_setup_and_download.bat)
+ultralytics
+rtmlib
+onnxruntime
+scipy
+scikit-learn
+pandas
+matplotlib
+tqdm
+lap

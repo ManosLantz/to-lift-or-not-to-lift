@@ -1,0 +1,1841 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lift or No Lift</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>*, *::before, *::after { box-sizing: border-box; } html, body { margin: 0; }</style>
+</head>
+<body>
+<style>
+/* Layout: one phone-width column, a meet-day scoreboard - lift choice, record, three referee lights, replay. */
+:root {
+  --ground: #0e1011;        /* platform rubber */
+  --panel: #161a1b;
+  --panel-2: #1d2223;
+  --line: #2b3133;
+  --ink: #eef0ea;           /* chalk */
+  --muted: #98a19d;
+  --white-light: #f7f6ef;
+  --red-light: #e33a2c;
+  --card-red: #d8283c;
+  --card-blue: #2f6fd9;
+  --card-yellow: #f1c232;
+  --ok: #8fd3a0;
+  --display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+html, body { background: var(--ground); color: var(--ink); }
+[hidden] { display: none !important; }
+body { font: 15px/1.5 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 12px 40px; }
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mark { font: 700 30px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.mark span { color: var(--red-light); }
+.sub { color: var(--muted); font-size: 13px; }
+h2 { font: 600 13px/1.2 var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.seg button { font: 600 16px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 4px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; font: 600 18px/1 var(--display);
+  letter-spacing: .06em; text-transform: uppercase; padding: 16px 10px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+.btn.primary { background: var(--white-light); color: var(--ground); border-color: var(--white-light); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:focus-visible, .seg button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--card-yellow); outline-offset: 2px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--red-light); box-shadow: 0 0 0 3px rgba(227, 58, 44, .25); }
+input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+summary { cursor: pointer; font-weight: 600; }
+details ul { margin: 8px 0 2px; padding-left: 18px; color: var(--muted); }
+details li { margin: 3px 0; }
+.status { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--white-light); transition: width .2s; }
+.status p { margin: 0; }
+.status .err { color: #ffb4a8; }
+.board { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
+.tag { font: 600 12px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.lights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+.light { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.lamp { width: min(78px, 22vw); aspect-ratio: 1; border-radius: 50%; background: #262b2c; border: 2px solid #3a4143; transition: background .4s, box-shadow .4s; }
+.lamp.white { background: radial-gradient(circle at 35% 30%, #fff, var(--white-light) 55%, #cfcdc2); border-color: #fff; box-shadow: 0 0 22px rgba(247, 246, 239, .35); }
+.lamp.red { background: radial-gradient(circle at 35% 30%, #ff8a7c, var(--red-light) 55%, #a1231a); border-color: #ff6a5a; box-shadow: 0 0 22px rgba(227, 58, 44, .45); }
+.jname { font: 600 15px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.jp { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip { font: 600 11px/1 var(--display); letter-spacing: .12em; text-transform: uppercase; padding: 4px 8px; border-radius: 4px; color: #111; }
+.chip.red { background: var(--card-red); color: #fff; } .chip.blue { background: var(--card-blue); color: #fff; } .chip.yellow { background: var(--card-yellow); }
+.chip.none { visibility: hidden; }
+.verdict { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.verdict b { font: 700 34px/1 var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.verdict b.no { color: var(--red-light); }
+.verdict small { color: var(--muted); font-size: 13px; }
+.reason { margin: 0; color: var(--ink); font-size: 14px; }
+.stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.stage canvas { display: block; width: 100%; height: auto; max-width: 100%; }
+.controls { display: flex; align-items: center; gap: 10px; }
+.controls input[type=range] { flex: 1; min-width: 0; accent-color: var(--white-light); }
+.icon { width: 44px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); cursor: pointer; font: 600 14px/1 var(--display); letter-spacing: .06em; }
+.trace { width: 100%; height: 54px; display: block; }
+.meas { display: grid; grid-template-columns: 1fr auto; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.meas div { padding: 9px 12px; border-top: 1px solid var(--line); min-width: 0; }
+.meas div:nth-child(-n+2) { border-top: 0; }
+.meas .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.meas .k small { display: block; color: var(--muted); font-size: 12px; }
+.note { color: var(--muted); font-size: 13px; margin: 0; }
+.ref { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+.mini { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 1px solid #555; }
+.mini.white { background: var(--white-light); } .mini.red { background: var(--red-light); }
+.pick { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn.live { grid-column: 1 / -1; }
+.btn.live[aria-pressed="true"] { background: var(--red-light); border-color: var(--red-light); color: #fff; }
+.btn.live[aria-pressed="true"] .dot { background: #fff; box-shadow: none; }
+.reps { display: flex; gap: 6px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 10px; }
+.rep { display: inline-flex; align-items: center; gap: 4px; font: 600 13px/1 var(--display); letter-spacing: .06em; text-transform: uppercase;
+  padding: 6px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+.rep i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.rep i.white { background: var(--white-light); } .rep i.red { background: var(--red-light); }
+.offscreen { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .lamp, .bar > i { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="mark">Lift <span>or</span> No Lift</div>
+    <div class="sub">Three AI referees, trained on IPF and EPF meets</div>
+  </header>
+
+  <section aria-labelledby="h-lift">
+    <h2 id="h-lift">1 · Which lift</h2>
+    <div class="seg" role="group" aria-label="Lift">
+      <button type="button" id="lift-auto" data-lift="auto" aria-pressed="true">Auto</button>
+      <button type="button" id="lift-squat" data-lift="squat" aria-pressed="false">Squat</button>
+      <button type="button" id="lift-bench" data-lift="bench" aria-pressed="false">Bench</button>
+      <button type="button" id="lift-deadlift" data-lift="deadlift" aria-pressed="false">Deadlift</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-rec">
+    <h2 id="h-rec">2 · Film one rep</h2>
+    <div class="actions">
+      <label class="btn primary" id="rec-btn" for="rec"><span class="dot" aria-hidden="true"></span>Record</label>
+      <label class="btn" id="pick-btn" for="pick">Choose video</label>
+      <button type="button" class="btn live" id="live-btn" hidden><span class="dot" aria-hidden="true"></span>Live judge</button>
+    </div>
+    <input type="file" id="rec" accept="video/*" capture="environment">
+    <input type="file" id="pick" accept="video/*">
+    <details style="margin-top:10px">
+      <summary>How to film for the referees</summary>
+      <ul>
+        <li>Whole body in frame, phone still, 3–5 m away. A front-diagonal view (about 45°) is closest to the meet footage the referees learned from.</li>
+        <li>One rep per video, from just before the descent (squat, bench) or the pull (deadlift) until the bar is racked or back on the floor.</li>
+        <li>Spotters or other people close by? The page may ask who is lifting: tap the lifter.</li>
+        <li>Up to 40 seconds. The video stays on your phone: the judging runs in this page.</li>
+      </ul>
+    </details>
+  </section>
+
+  <section class="status" id="status" hidden aria-live="polite">
+    <p id="status-text">Loading the pose model…</p>
+    <div class="bar"><i id="status-bar"></i></div>
+    <div class="pick" id="lift-pick" hidden></div>
+  </section>
+
+  <section class="board" id="board" aria-labelledby="h-board">
+    <div class="tag" id="h-board">Example lift</div>
+    <div class="lights">
+      <div class="light"><div class="lamp" id="lamp-0"></div><div class="jname">Rules</div><div class="jp" id="jp-0">–</div><span class="chip none" id="chip-0">card</span></div>
+      <div class="light"><div class="lamp" id="lamp-1"></div><div class="jname">CNN</div><div class="jp" id="jp-1">–</div><span class="chip none" id="chip-1">card</span></div>
+      <div class="light"><div class="lamp" id="lamp-2"></div><div class="jname">Transformer</div><div class="jp" id="jp-2">–</div><span class="chip none" id="chip-2">card</span></div>
+    </div>
+    <div class="verdict"><b id="verdict">Judging…</b><small id="score">&nbsp;</small></div>
+    <p class="reason" id="reason">&nbsp;</p>
+    <div class="ref" id="ref" hidden></div>
+    <div class="reps" id="reps" hidden aria-label="Reps judged live"></div>
+  </section>
+
+  <section aria-labelledby="h-replay">
+    <h2 id="h-replay">Replay</h2>
+    <div class="stage"><canvas id="view" width="640" height="360" aria-label="Replay of the lift with the skeleton the referees saw"></canvas></div>
+    <p class="note" id="tap-hint" hidden style="margin-top:6px">Skeleton on the wrong person? Tap the lifter in the picture to run it again.</p>
+    <div class="controls" style="margin-top:8px">
+      <button type="button" class="icon" id="play" aria-label="Play">PLAY</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in the video">
+      <button type="button" class="icon" id="key" aria-label="Jump to the key moment">KEY</button>
+    </div>
+    <svg class="trace" id="trace" viewBox="0 0 300 54" preserveAspectRatio="none" role="img" aria-label="Bar height over the video; the shaded part is the lift, the red line its key moment"></svg>
+    <p class="note" style="margin-top:2px">Bar height over the video · shaded: the lift the referees judged · red: bottom (squat, bench) or lockout (deadlift)</p>
+  </section>
+
+  <section aria-labelledby="h-meas">
+    <h2 id="h-meas">What the referees measured</h2>
+    <div class="meas" id="meas"></div>
+  </section>
+
+  <p class="note">The three referees learned from 2,447 attempts filmed by the broadcast cameras at the IPF World Classic Open 2024, the IPF Sub-Junior &amp; Junior Worlds 2025 and the EPF European Open Classic 2025. Tested on a meet they had not seen, the panel agreed with the real referees on 74–83% of lifts and caught about 6 in 10 real no-lifts. Your phone sees you from a new angle, so treat the lights as a second opinion. Squat depth is hard to see from the front.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script>
+/* Lift or no lift - the judging pipeline of plj (Python) in plain JavaScript.
+   kinematics.make_signals / classify_lift / find_lift, features.compute / sequence,
+   the learned rule book, the 1D CNN and the pose transformer. Checked against the
+   Python outputs (test/parity.js). Image coordinates: x right, y DOWN. */
+(function (root) {
+  "use strict";
+  const NaNv = Number.NaN;
+  const isF = Number.isFinite;
+  const KP = { nose: 0, l_eye: 1, r_eye: 2, l_ear: 3, r_ear: 4, l_shoulder: 5, r_shoulder: 6, l_elbow: 7,
+    r_elbow: 8, l_wrist: 9, r_wrist: 10, l_hip: 11, r_hip: 12, l_knee: 13, r_knee: 14, l_ankle: 15, r_ankle: 16 };
+  const LIFTS = ["squat", "bench", "deadlift"];
+  const MIN_CONF = 0.3;
+  const SCALE_GROUPS = [[["l_shoulder", "r_shoulder"]], [["l_hip", "r_hip"]],
+    [["l_shoulder", "l_elbow"], ["r_shoulder", "r_elbow"], ["l_elbow", "l_wrist"], ["r_elbow", "r_wrist"]]];
+  const ANCHOR_MIN_S = 2.5;
+  const MIN_PROMINENCE = { squat: 0.12, bench: 0.12, deadlift: 0.3 };
+  const PLAUSIBLE_AMPLITUDE = { squat: 1.3, bench: 0.8, deadlift: 1.2 };
+  const MIN_DURATION = { squat: 1.0, bench: 1.2, deadlift: 0.6 };
+  const SEQ_JOINTS = ["l_shoulder", "r_shoulder", "l_elbow", "r_elbow", "l_wrist", "r_wrist",
+    "l_hip", "r_hip", "l_knee", "r_knee", "l_ankle", "r_ankle"];
+
+  // ------------------------------------------------------------------ numerics (numpy semantics)
+  function pyRound(x) {                       // Python round(): halves go to the even neighbour
+    const f = Math.floor(x), d = x - f;
+    if (d > 0.5) return f + 1;
+    if (d < 0.5) return f;
+    return f % 2 === 0 ? f : f + 1;
+  }
+  const itrunc = Math.trunc;
+  function fin(a) { const o = []; for (const v of a) if (isF(v)) o.push(v); return o; }
+  function sorted(a) { return Float64Array.from(a).sort(); }
+  function median(a) {                          // of finite values; NaN if none
+    const s = sorted(fin(a)); const n = s.length;
+    if (!n) return NaNv;
+    return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  }
+  function percentile(a, q) {                   // np.percentile, linear, of finite values
+    const s = sorted(fin(a)); const n = s.length;
+    if (!n) return NaNv;
+    const r = (q / 100) * (n - 1), lo = Math.floor(r), hi = Math.min(n - 1, lo + 1);
+    return s[lo] + (s[hi] - s[lo]) * (r - lo);
+  }
+  function mean(a) { const f = fin(a); if (!f.length) return NaNv; let s = 0; for (const v of f) s += v; return s / f.length; }
+  function maxF(a) { const f = fin(a); return f.length ? Math.max(...f) : NaNv; }
+  function minF(a) { const f = fin(a); return f.length ? Math.min(...f) : NaNv; }
+  function slice(a, i0, i1) { return Array.prototype.slice.call(a, Math.max(0, i0), i1); }
+  function linspace(a, b, n) { const o = new Array(n); for (let i = 0; i < n; i++) o[i] = n === 1 ? a : a + (b - a) * i / (n - 1); return o; }
+  function interp(x, xp, fp) {                 // np.interp
+    const out = new Array(x.length);
+    for (let i = 0; i < x.length; i++) {
+      const v = x[i];
+      if (v <= xp[0]) { out[i] = fp[0]; continue; }
+      if (v >= xp[xp.length - 1]) { out[i] = fp[fp.length - 1]; continue; }
+      let lo = 0, hi = xp.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xp[m] <= v) lo = m; else hi = m; }
+      const w = (v - xp[lo]) / (xp[hi] - xp[lo]);
+      out[i] = fp[lo] + (fp[hi] - fp[lo]) * w;
+    }
+    return out;
+  }
+  function gradient(f, x) {                     // np.gradient(f, x), edge_order 1
+    const n = f.length, g = new Array(n);
+    if (n < 2) return new Array(n).fill(NaNv);
+    g[0] = (f[1] - f[0]) / (x[1] - x[0]);
+    g[n - 1] = (f[n - 1] - f[n - 2]) / (x[n - 1] - x[n - 2]);
+    for (let i = 1; i < n - 1; i++) {
+      const d1 = x[i] - x[i - 1], d2 = x[i + 1] - x[i];
+      const a = -d2 / (d1 * (d1 + d2)), b = (d2 - d1) / (d1 * d2), c = d1 / (d2 * (d1 + d2));
+      g[i] = a * f[i - 1] + b * f[i] + c * f[i + 1];
+    }
+    return g;
+  }
+
+  // least squares polynomial fit (numpy polyfit / polyval) via normal equations in centred units
+  function solve(A, b) {                         // Gaussian elimination with partial pivoting
+    const n = b.length, M = A.map((r, i) => r.concat([b[i]]));
+    for (let c = 0; c < n; c++) {
+      let p = c;
+      for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      for (let r = 0; r < n; r++) {
+        if (r === c) continue;
+        const f = M[r][c] / M[c][c];
+        for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+      }
+    }
+    return M.map((r, i) => r[n] / r[i]);
+  }
+  function polyfitEval(xs, ys, order, xe) {      // fit on (xs, ys), evaluate at xe
+    const m = order + 1, A = [], b = new Array(m).fill(0);
+    for (let i = 0; i < m; i++) A.push(new Array(m).fill(0));
+    const cx = xs.reduce((s, v) => s + v, 0) / xs.length;
+    for (let k = 0; k < xs.length; k++) {
+      const z = xs[k] - cx, pw = [1];
+      for (let i = 1; i < 2 * m; i++) pw.push(pw[i - 1] * z);
+      for (let i = 0; i < m; i++) { b[i] += pw[i] * ys[k]; for (let j = 0; j < m; j++) A[i][j] += pw[i + j]; }
+    }
+    const c = solve(A, b);
+    return xe.map((x) => { const z = x - cx; let v = 0, p = 1; for (let i = 0; i < m; i++) { v += c[i] * p; p *= z; } return v; });
+  }
+  const sgCache = {};
+  function sgCoeffs(win, order) {                // smoothing weights of the centre point
+    const key = win + "_" + order;
+    if (sgCache[key]) return sgCache[key];
+    const h = (win - 1) / 2, xs = [];
+    for (let i = -h; i <= h; i++) xs.push(i);
+    const w = [];
+    for (let j = 0; j < win; j++) {               // response to a unit impulse at j
+      const ys = xs.map((_, k) => (k === j ? 1 : 0));
+      w.push(polyfitEval(xs, ys, order, [0])[0]);
+    }
+    return (sgCache[key] = w);
+  }
+  function savgol(x, win, order) {               // scipy.signal.savgol_filter, mode "interp"
+    const n = x.length, h = (win - 1) / 2, c = sgCoeffs(win, order), y = new Array(n);
+    for (let i = h; i < n - h; i++) { let s = 0; for (let j = 0; j < win; j++) s += c[j] * x[i - h + j]; y[i] = s; }
+    const xs = []; for (let i = 0; i < win; i++) xs.push(i);
+    const head = polyfitEval(xs, slice(x, 0, win), order, xs.slice(0, h));
+    const tail = polyfitEval(xs, slice(x, n - win, n), order, xs.slice(win - h));
+    for (let i = 0; i < h; i++) { y[i] = head[i]; y[n - h + i] = tail[i]; }
+    return y;
+  }
+
+  // ------------------------------------------------------------------ kinematics helpers
+  function fill_gaps(x, maxGap) {
+    const n = x.length, out = Array.from(x);
+    const idx = [], val = [];
+    for (let i = 0; i < n; i++) if (!isNaN(x[i])) { idx.push(i); val.push(x[i]); }
+    if (idx.length < 2) return out;
+    const all = []; for (let i = 0; i < n; i++) all.push(i);
+    const it = interp(all, idx, val);
+    let i = 0;
+    while (i < n) {
+      if (isNaN(x[i])) {
+        let j = i; while (j < n && isNaN(x[j])) j++;
+        if (j - i <= maxGap) for (let k = i; k < j; k++) out[k] = it[k];
+        i = j;
+      } else i++;
+    }
+    return out;
+  }
+  function smooth(x, win, order = 2) {
+    const out = Array.from(x);
+    win = Math.max(order % 2 === 0 ? order + 3 : order + 2, win | 1);
+    const n = x.length; let i = 0;
+    while (i < n) {
+      if (isNaN(x[i])) { i++; continue; }
+      let j = i; while (j < n && !isNaN(x[j])) j++;
+      if (j - i >= win) { const s = savgol(slice(x, i, j), win, order); for (let k = i; k < j; k++) out[k] = s[k - i]; }
+      i = j;
+    }
+    return out;
+  }
+  function median3(x) {
+    const n = x.length; if (n < 3) return Array.from(x);
+    const out = Array.from(x);
+    for (let i = 0; i < n; i++) {
+      const a = x[Math.max(0, i - 1)], b = x[i], c = x[Math.min(n - 1, i + 1)];
+      if (isF(a) && isF(b) && isF(c)) out[i] = a + b + c - Math.max(a, b, c) - Math.min(a, b, c);
+    }
+    return out;
+  }
+  function median_filter(x, k) {
+    const n = x.length, h = Math.floor(k / 2), out = new Array(n).fill(NaNv);
+    for (let i = 0; i < n; i++) {
+      if (!isF(x[i])) continue;
+      const w = [];
+      for (let j = i - h; j <= i + h; j++) if (j >= 0 && j < n && isF(x[j])) w.push(x[j]);
+      if (w.length) out[i] = median(w);
+    }
+    return out;
+  }
+  function angle(a, b, c) {                      // arrays of [x, y]
+    return a.map((_, i) => {
+      const v1x = a[i][0] - b[i][0], v1y = a[i][1] - b[i][1], v2x = c[i][0] - b[i][0], v2y = c[i][1] - b[i][1];
+      const cos = (v1x * v2x + v1y * v2y) / (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) + 1e-9);
+      return Math.acos(Math.min(1, Math.max(-1, cos))) * 180 / Math.PI;
+    });
+  }
+
+  // Signals: kps[t][j] = [x, y]
+  function Sig(o) { Object.assign(this, o); }
+  Sig.prototype.p = function (name) { const j = KP[name]; return this.kps.map((f) => f[j]); };
+  Sig.prototype.mid = function (a, b) {
+    const pa = this.p(a), pb = this.p(b);
+    return pa.map((u, i) => [0, 1].map((c) => {
+      const m = (u[c] + pb[i][c]) / 2;
+      return isNaN(m) ? (isNaN(u[c]) ? pb[i][c] : u[c]) : m;
+    }));
+  };
+  Sig.prototype.dy = function (a, b) { return a.map((u, i) => (u[1] - b[i][1]) / this.unit[i]); };
+  Sig.prototype.side_angle = function (a, b, c, how = "mean") {
+    const L = angle(this.p("l_" + a), this.p("l_" + b), this.p("l_" + c));
+    const R = angle(this.p("r_" + a), this.p("r_" + b), this.p("r_" + c));
+    return L.map((l, i) => {
+      const r = R[i], ok = [l, r].filter(isF);
+      if (!ok.length) return NaNv;
+      return how === "min" ? Math.min(...ok) : ok.reduce((s, v) => s + v, 0) / ok.length;
+    });
+  };
+
+  function dist(k, a, b) { return k.map((f) => Math.hypot(f[KP[a]][0] - f[KP[b]][0], f[KP[a]][1] - f[KP[b]][1])); }
+
+  function zoom_factor(k, fs) {
+    const T = k.length, groups = [];
+    for (const segs of SCALE_GROUPS) {
+      const ratios = [];
+      for (const [a, b] of segs) {
+        const seg = dist(k, a, b);
+        if (fin(seg).length < Math.max(5, 0.2 * T)) continue;
+        const ref = median(seg);
+        if (ref > 1) ratios.push(seg.map((v) => v / ref));
+      }
+      if (ratios.length) groups.push(ratios[0].map((_, i) => median(ratios.map((r) => r[i]))));
+    }
+    if (!groups.length) return new Array(T).fill(1);
+    let s = groups[0].map((_, i) => median(groups.map((g) => g[i])));
+    if (!fin(s).length) return new Array(T).fill(1);
+    s = fill_gaps(s, T);
+    const win = Math.max(5, pyRound(1.5 * fs) | 1);
+    if (s.length >= win) s = savgol(s, win, 1);
+    s = s.map((v) => Math.min(5, Math.max(0.2, v)));
+    const m = median(s);
+    return s.map((v) => v / m);
+  }
+  function body_size(k, s) {
+    const torso = k.map((f, i) => {
+      const sx = (f[5][0] + f[6][0]) / 2, sy = (f[5][1] + f[6][1]) / 2, hx = (f[11][0] + f[12][0]) / 2, hy = (f[11][1] + f[12][1]) / 2;
+      return Math.hypot(sx - hx, sy - hy) / s[i];
+    });
+    const width = k.map((f, i) => Math.hypot(f[5][0] - f[6][0], f[5][1] - f[6][1]) / s[i]);
+    const c = [];
+    if (fin(torso).length >= 3) c.push(percentile(torso, 75));
+    if (fin(width).length >= 3) c.push(1.4 * percentile(width, 75));
+    return c.length ? Math.max(...c) : NaNv;
+  }
+
+  /** t: seconds (T); kps: T x 17 x [x, y] (NaN unknown); conf: T x 17. One camera shot. */
+  function make_signals(t, kps, conf, smooth_s = 0.3, max_gap_s = 0.5) {
+    const T = t.length;
+    const dts = []; for (let i = 1; i < T; i++) dts.push(t[i] - t[i - 1]);
+    const fs = T > 1 ? 1 / median(dts) : 15;
+    const win = Math.max(5, pyRound(smooth_s * fs) | 1), gap = pyRound(max_gap_s * fs);
+    let k = kps.map((f, i) => f.map((p, j) => (conf[i][j] < MIN_CONF ? [NaNv, NaNv] : [p[0], p[1]])));
+    const unit = new Array(T).fill(NaNv), s = new Array(T).fill(NaNv), shot = new Array(T).fill(-1);
+    let L = NaNv;
+    if (k.some((f) => f.some((p) => isF(p[0]) || isF(p[1])))) {
+      for (let j = 0; j < 17; j++) for (let c = 0; c < 2; c++) {
+        const col = smooth(fill_gaps(median3(k.map((f) => f[j][c])), gap), win);
+        for (let i = 0; i < T; i++) k[i][j][c] = col[i];
+      }
+      const ss = zoom_factor(k, fs), size = body_size(k, ss);
+      if (isF(size) && size > 1) {
+        for (let i = 0; i < T; i++) { s[i] = ss[i]; unit[i] = ss[i] * size; shot[i] = 0; }
+        L = size;
+      }
+    } else {
+      k = kps.map((f) => f.map(() => [NaNv, NaNv]));
+    }
+    return new Sig({ t: Array.from(t), kps: k, conf: conf.map((r) => Array.from(r)), unit, s, shot, L, fs });
+  }
+
+  /** Phone app: make MoveNet keypoints look like the YOLO-pose ones the judges learned from.
+      cal = {shoulder_width, hip_width: YOLO / MoveNet width ratios, along: {joint: shift along the body axis
+      (mid-hip -> mid-shoulder) in body units}}. L: body unit in pixels (estimated here when null). */
+  function adapt_keypoints(kps, conf, cal, L) {
+    const ok = (i, j) => conf[i][j] >= MIN_CONF && isF(kps[i][j][0]) && isF(kps[i][j][1]);
+    const out = kps.map((f) => f.map((p) => [p[0], p[1]]));
+    const pull = (i, a, b, r) => {
+      if (!(ok(i, a) && ok(i, b)) || !isF(r)) return;
+      const m = [(out[i][a][0] + out[i][b][0]) / 2, (out[i][a][1] + out[i][b][1]) / 2];
+      for (const j of [a, b]) out[i][j] = [m[0] + (out[i][j][0] - m[0]) * r, m[1] + (out[i][j][1] - m[1]) * r];
+    };
+    for (let i = 0; i < out.length; i++) { pull(i, 5, 6, cal.shoulder_width); pull(i, 11, 12, cal.hip_width); }
+    if (!isF(L)) {
+      const torso = [], width = [];
+      for (let i = 0; i < out.length; i++) {
+        if (ok(i, 5) && ok(i, 6)) width.push(Math.hypot(out[i][5][0] - out[i][6][0], out[i][5][1] - out[i][6][1]));
+        if (ok(i, 5) && ok(i, 6) && ok(i, 11) && ok(i, 12)) torso.push(Math.hypot((out[i][5][0] + out[i][6][0] - out[i][11][0] - out[i][12][0]) / 2,
+          (out[i][5][1] + out[i][6][1] - out[i][11][1] - out[i][12][1]) / 2));
+      }
+      const c = [];
+      if (torso.length >= 3) c.push(percentile(torso, 75));
+      if (width.length >= 3) c.push(1.4 * percentile(width, 75));
+      L = c.length ? Math.max(...c) : NaNv;
+    }
+    const along = cal.along || {};
+    if (isF(L)) for (let i = 0; i < out.length; i++) {
+      if (!(ok(i, 5) && ok(i, 6) && ok(i, 11) && ok(i, 12))) continue;
+      const ux = (out[i][5][0] + out[i][6][0] - out[i][11][0] - out[i][12][0]) / 2, uy = (out[i][5][1] + out[i][6][1] - out[i][11][1] - out[i][12][1]) / 2;
+      const n = Math.hypot(ux, uy); if (n < 1) continue;
+      const shift = Object.keys(KP).map((name) => (isF(along[name]) ? along[name] * L : 0));
+      for (let j = 0; j < 17; j++) if (shift[j]) { out[i][j][0] += shift[j] * ux / n; out[i][j][1] += shift[j] * uy / n; }
+    }
+    return out;
+  }
+
+  function torso_tilt(sig) {
+    const h = sig.mid("l_hip", "r_hip"), sh = sig.mid("l_shoulder", "r_shoulder");
+    return h.map((p, i) => Math.atan2(Math.abs(p[0] - sh[i][0]), p[1] - sh[i][1]) * 180 / Math.PI);
+  }
+  function longest_run(mask) { let best = 0, cur = 0; for (const m of mask) { cur = m ? cur + 1 : 0; best = Math.max(best, cur); } return best; }
+
+  // scipy.signal.find_peaks(x, prominence=p): peaks, prominences, left / right bases
+  function find_peaks(x, minProm) {
+    const n = x.length, peaks = [];
+    let i = 1;
+    while (i < n - 1) {
+      if (x[i - 1] < x[i]) {
+        let ia = i + 1;
+        while (ia < n - 1 && x[ia] === x[i]) ia++;
+        if (x[ia] < x[i]) { peaks.push(Math.floor((i + ia - 1) / 2)); i = ia; continue; }
+      }
+      i++;
+    }
+    const out = { peaks: [], prominences: [], left_bases: [], right_bases: [] };
+    for (const p of peaks) {
+      let lmin = x[p], lb = p, j = p;
+      while (j >= 0 && x[j] <= x[p]) { if (x[j] < lmin) { lmin = x[j]; lb = j; } j--; }
+      let rmin = x[p], rb = p; j = p;
+      while (j <= n - 1 && x[j] <= x[p]) { if (x[j] < rmin) { rmin = x[j]; rb = j; } j++; }
+      const prom = x[p] - Math.max(lmin, rmin);
+      if (prom >= minProm) { out.peaks.push(p); out.prominences.push(prom); out.left_bases.push(lb); out.right_bases.push(rb); }
+    }
+    return out;
+  }
+  function argsortDesc(a) { return a.map((v, i) => [v, i]).sort((p, q) => q[0] - p[0] || p[1] - q[1]).map((p) => p[1]); }
+
+  function classify_lift(sig) {
+    const tilt = torso_tilt(sig);
+    const lying = longest_run(tilt.map((v) => (isF(v) ? v : 0) > 70)) / sig.fs;
+    const info = { lying_s: Math.round(lying * 100) / 100 };
+    if (lying >= 2.0) return ["bench", Object.assign(info, { confidence: Math.min(1, lying / 4) })];
+    const sh = sig.mid("l_shoulder", "r_shoulder"), wr = sig.mid("l_wrist", "r_wrist"), an = sig.mid("l_ankle", "r_ankle");
+    const anyAn = an.some((p) => isF(p[0]) || isF(p[1]));
+    const h = anyAn ? sig.dy(an, sh) : sh.map((p, i) => -p[1] / sig.unit[i]);
+    const hf = fill_gaps(h, h.length);
+    if (!fin(hf).length || !isF(sig.L)) return ["unknown", Object.assign(info, { confidence: 0 })];
+    const neg = hf.map((v) => -v), fillv = minF(neg);
+    const pk = find_peaks(neg.map((v) => (isNaN(v) ? fillv : v)), 0.25);
+    let k;
+    if (pk.peaks.length) { let b = 0; for (let i = 1; i < pk.peaks.length; i++) if (pk.prominences[i] > pk.prominences[b]) b = i; k = pk.peaks[b]; }
+    else { let b = -1; for (let i = 0; i < hf.length; i++) if (isF(hf[i]) && (b < 0 || hf[i] < hf[b])) b = i; k = b; }
+    const lo = Math.max(0, k - itrunc(0.3 * sig.fs)), hi = Math.min(hf.length, k + itrunc(0.3 * sig.fs) + 1);
+    const relA = slice(sig.dy(wr, sh), lo, hi), rel = fin(relA).length ? median(relA) : NaNv;
+    info.wrist_below_shoulder_at_low_point = isF(rel) ? Math.round(rel * 1000) / 1000 : null;
+    if (!isF(rel)) return ["unknown", Object.assign(info, { confidence: 0 })];
+    return [rel < 0.6 ? "squat" : "deadlift", Object.assign(info, { confidence: Math.min(1, Math.abs(rel - 0.6) / 0.3) })];
+  }
+
+  function bar_signal(sig, lift) {
+    const sh = sig.mid("l_shoulder", "r_shoulder");
+    if (lift === "bench") return sig.dy(sig.mid("l_wrist", "r_wrist"), sh).map((v) => (v > 0.4 ? NaNv : v));
+    const part = lift === "squat" ? sh : sig.mid("l_wrist", "r_wrist");
+    const anchored = sig.dy(part, sig.mid("l_ankle", "r_ankle"));
+    if (fin(anchored).length >= ANCHOR_MIN_S * sig.fs) return anchored;
+    return part.map((p, i) => p[1] / sig.unit[i]);
+  }
+  function runs(valid, minLen = 1) {
+    const out = []; let start = null;
+    const v = Array.from(valid).concat([false]);
+    for (let i = 0; i < v.length; i++) {
+      if (v[i] && start === null) start = i;
+      else if (!v[i] && start !== null) { if (i - start >= minLen) out.push([start, i - 1]); start = null; }
+    }
+    return out;
+  }
+  function posture_ok(sig, lift, c) {
+    const k = c.key, s0 = c.start;
+    if (lift === "squat") { const v = sig.dy(sig.mid("l_hip", "r_hip"), sig.mid("l_knee", "r_knee"))[k]; return !(v < -0.45); }
+    if (lift === "bench") {
+      const v = sig.dy(sig.mid("l_wrist", "r_wrist"), sig.mid("l_shoulder", "r_shoulder"));
+      return !(v[k] < -0.5 || v[s0] > -0.25);
+    }
+    if (c.partial) return true;
+    const v = sig.dy(sig.mid("l_wrist", "r_wrist"), sig.mid("l_knee", "r_knee"))[s0];
+    return !(v < -0.15);
+  }
+  const LOWERED = (v) => (v === true ? 1.0 : v === null ? 0.6 : v === false ? 0.25 : 1.0);
+
+  function candidates(yf, lift, fs) {
+    const n = yf.length, out = [];
+    if (lift === "squat" || lift === "bench") {
+      const pk = find_peaks(yf, MIN_PROMINENCE[lift]);
+      for (const i of argsortDesc(pk.prominences).slice(0, 3)) {
+        const k = pk.peaks[i], lb = pk.left_bases[i], rb = pk.right_bases[i];
+        const topBefore = minF(slice(yf, lb, k + 1)), topAfter = minF(slice(yf, k, rb + 1));
+        const depth = yf[k] - topBefore;
+        let s = k; while (s > lb && yf[s - 1] > topBefore + 0.08 * depth) s--;
+        let e = k; while (e < rb && yf[e + 1] > topAfter + 0.08 * (yf[k] - topAfter)) e++;
+        const top = e; e = Math.min(n - 1, e + itrunc(0.6 * fs));
+        out.push({ start: s, key: k, top, end: e, amplitude: depth });
+      }
+      return out;
+    }
+    const yp = [maxF(slice(yf, 0, Math.max(1, itrunc(4 * fs))))].concat(Array.from(yf));
+    const pk = find_peaks(yp.map((v) => -v), MIN_PROMINENCE[lift]);
+    for (const i of argsortDesc(pk.prominences).slice(0, 5)) {
+      let k = pk.peaks[i]; const lb = pk.left_bases[i], rb = pk.right_bases[i];
+      const floorBefore = maxF(slice(yp, lb, k + 1)), rise = floorBefore - yp[k];
+      let first = -1; for (let j = lb; j <= k; j++) if (yp[j] <= yp[k] + 0.08 * rise) { first = j; break; }
+      k = Math.min(k, first < 0 ? lb : first);
+      let s = k; while (s > lb && yp[s - 1] < floorBefore - 0.05 * rise) s--;
+      let e = k; while (e < Math.min(rb, k + itrunc(4 * fs)) && e + 1 < yp.length && yp[e + 1] < yp[k] + 0.1 * rise) e++;
+      const top = e;
+      const after = slice(yp, top, Math.min(yp.length, top + itrunc(2.5 * fs) + 1));
+      const lowered_frac = rise > 0 ? (maxF(after) - yp[k]) / rise : NaNv;
+      const lowered = after.length < itrunc(1.0 * fs) && lowered_frac < 0.6 ? null : lowered_frac >= 0.6;
+      const partial = s <= 1;
+      const s2 = Math.max(0, s - 1), k2 = Math.max(0, k - 1), top2 = Math.max(0, top - 1);
+      out.push({ start: s2, key: k2, top: top2, end: Math.min(n - 1, top2 + itrunc(0.3 * fs)), amplitude: rise,
+        lowered, lowered_frac, partial });
+    }
+    return out;
+  }
+
+  /** start / key (bottom; deadlift: lockout) / top / end of the lift, or null. */
+  function find_lift(sig, lift) {
+    const fs = sig.fs;
+    let yf = fill_gaps(bar_signal(sig, lift), pyRound(0.5 * fs));
+    if (lift === "bench") yf = median_filter(yf, 5);
+    let best = null;
+    for (const [a, b] of runs(yf.map(isF), itrunc(1.5 * fs))) {
+      for (const c of candidates(slice(yf, a, b + 1), lift, fs)) {
+        for (const key of ["start", "key", "top", "end"]) c[key] += a;
+        const amp = c.amplitude, cap = PLAUSIBLE_AMPLITUDE[lift];
+        const size = amp <= 1.6 * cap ? Math.min(amp, cap) / cap : 0.3 * cap / amp;
+        c.complete = c.start > a && c.top < b;
+        const dur = sig.t[lift === "deadlift" ? c.key : c.top] - sig.t[c.start];
+        const durOk = dur >= MIN_DURATION[lift] || !!c.partial;
+        c.posture_ok = posture_ok(sig, lift, c);
+        c.score = size * (c.complete ? 1 : 0.5) * (durOk ? 1 : 0.3) * (c.posture_ok ? 1 : 0.3) * LOWERED(c.lowered === undefined ? true : c.lowered);
+        if (best === null || c.score > best.score) best = c;
+      }
+    }
+    return best;
+  }
+
+  // ------------------------------------------------------------------ features
+  function win(n, i, half) { return [Math.max(0, i - half), Math.min(n, i + half + 1)]; }
+  function at(a, [i0, i1]) { return slice(a, i0, i1); }
+  function max_drawdown(y) { let best = 0, rm = Infinity; for (const v of y) { if (isNaN(v)) continue; rm = Math.min(rm, v); best = Math.max(best, v - rm); } return best; }
+  function plateau(t, y, k, tol) {
+    if (!isF(y[k])) return [NaNv, k, k];
+    let ym = Array.from(y);
+    if (y.length >= 5) {
+      const yp = [ym[0], ym[0]].concat(ym, [ym[ym.length - 1], ym[ym.length - 1]]);
+      ym = ym.map((_, i) => median(yp.slice(i, i + 5)));
+    }
+    const low = ym.map((v) => v >= ym[k] - tol);
+    let a = k, b = k;
+    while (a > 0 && low[a - 1]) a--;
+    while (b < low.length - 1 && low[b + 1]) b++;
+    return [t[b] - t[a], a, b];
+  }
+  function limb_len(sig, a, b) { const pa = sig.p(a), pb = sig.p(b); return pa.map((u, i) => Math.hypot(u[0] - pb[i][0], u[1] - pb[i][1]) / sig.unit[i]); }
+  function confMean(sig, i0, i1, cols) { const v = []; for (let i = Math.max(0, i0); i < i1; i++) for (const c of cols) v.push(sig.conf[i][c]); return mean(v); }
+
+  function compute(sig, lift, seg) {
+    const t = sig.t, fs = sig.fs, s = seg.start, k = seg.key, e = seg.end, top = seg.top === undefined ? e : seg.top, n = t.length;
+    const y = bar_signal(sig, lift), half = Math.max(1, pyRound(0.25 * fs)), bw = win(n, k, half);
+    const zs = slice(sig.s, s, e + 1);
+    const f = { lift, amplitude: seg.amplitude, duration: t[e] - t[s], torso_px: sig.L,
+      zoom_change: fin(zs).length ? maxF(zs) / minF(zs) : NaNv,
+      lift_shots: new Set(slice(sig.shot, s, e + 1).filter((v) => v !== -1)).size,
+      kp_conf: confMean(sig, s, e + 1, [5, 6, 11, 12, 13, 14]) };
+    const knee = sig.side_angle("hip", "knee", "ankle"), hip = sig.side_angle("shoulder", "hip", "knee");
+    const elbowMin = sig.side_angle("shoulder", "elbow", "wrist", "min");
+    const lock = e > top ? [top, e + 1] : [Math.max(k, e - itrunc(0.4 * fs)), e + 1];
+    if (lift === "squat") {
+      const dl = sig.dy(sig.p("l_hip"), sig.p("l_knee")), dr = sig.dy(sig.p("r_hip"), sig.p("r_knee"));
+      const comb = dl.map((v, i) => { const ok = [v, dr[i]].filter(isF); return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : NaNv; });
+      const tl = limb_len(sig, "l_hip", "l_knee"), tr = limb_len(sig, "r_hip", "r_knee");
+      const thigh = tl.map((v, i) => { const ok = [v, tr[i]].filter(isF); return ok.length ? ok.reduce((a, b) => a + b, 0) / ok.length : NaNv; });
+      const standing = slice(thigh, Math.max(0, s - itrunc(fs)), s + 1).concat(at(thigh, lock));
+      const ya = slice(y, k, top + 1), ta = slice(t, k, top + 1);
+      Object.assign(f, {
+        depth_margin: maxF(at(comb, bw)), depth_margin_l: maxF(at(dl, bw)), depth_margin_r: maxF(at(dr, bw)),
+        knee_angle_bottom: minF(at(knee, bw)),
+        thigh_ratio_bottom: minF(at(thigh, bw)) / median(standing),
+        knee_angle_end: percentile(at(knee, lock), 80), hip_angle_end: percentile(at(hip, lock), 80),
+        torso_tilt_bottom: median(at(torso_tilt(sig), bw)),
+        descent_s: t[k] - t[s], ascent_s: t[top] - t[k], ascent_redip: max_drawdown(ya),
+        min_ascent_speed: top - k > 2 ? minF(gradient(fill_gaps(ya, n), ta).map((v) => -v)) : NaNv,
+        bottom_conf: confMean(sig, bw[0], bw[1], [11, 12, 13, 14]),
+      });
+    } else if (lift === "bench") {
+      const viewTilt = median(at(torso_tilt(sig), bw)), side = isF(viewTilt) && viewTilt >= 45 && viewTilt <= 135;
+      const el = sig.dy(sig.p("l_elbow"), sig.p("l_shoulder")), er = sig.dy(sig.p("r_elbow"), sig.p("r_shoulder"));
+      const ml = maxF(at(el, bw)), mr = maxF(at(er, bw));
+      const hipSh = sig.dy(sig.mid("l_hip", "r_hip"), sig.mid("l_shoulder", "r_shoulder"));
+      const [pause_s, , pauseEnd] = plateau(t, y, k, 0.05);
+      Object.assign(f, {
+        view_tilt: viewTilt, side_view: side,
+        elbow_margin: side ? maxF([ml, mr]) : NaNv, elbow_margin_l: side ? ml : NaNv, elbow_margin_r: side ? mr : NaNv,
+        elbow_angle_bottom: median(at(sig.side_angle("shoulder", "elbow", "wrist"), bw)),
+        pause_s, press_redip: max_drawdown(slice(y, Math.min(pauseEnd, top), top + 1)),
+        elbow_angle_end: percentile(at(elbowMin, lock), 80),
+        wrist_asym_end: median(at(sig.dy(sig.p("l_wrist"), sig.p("r_wrist")).map(Math.abs), lock)),
+        hip_rise: side && isF(hipSh[k]) ? maxF(slice(hipSh, k, top + 1).map((v) => hipSh[k] - v)) : NaNv,
+        descent_s: t[k] - t[s], press_s: t[top] - t[k],
+        bottom_conf: confMean(sig, bw[0], bw[1], [5, 6, 7, 8]),
+      });
+    } else if (lift === "deadlift") {
+      const hold = [k, Math.max(k + 1, Math.min(top + 1, k + itrunc(0.5 * fs) + 1))];
+      const wr = sig.mid("l_wrist", "r_wrist").map((p) => p[1]), kn = sig.mid("l_knee", "r_knee").map((p) => p[1]);
+      let hitch = 0;
+      const ka = [];
+      for (let i = s; i <= k; i++) if (wr[i] < kn[i] && isF(knee[i])) ka.push(knee[i]);
+      if (ka.length) { let run = -Infinity; for (const v of ka) { run = Math.max(run, v); hitch = Math.max(hitch, run - v); } }
+      const v = gradient(fill_gaps(y, n), t), seen = !seg.partial;
+      Object.assign(f, {
+        knee_angle_top: percentile(at(knee, hold), 80), hip_angle_top: percentile(at(hip, hold), 80),
+        torso_tilt_top: median(at(torso_tilt(sig), hold)),
+        pull_redip: seen ? max_drawdown(slice(y, s, k + 1)) : NaNv, hitch_deg: seen ? hitch : NaNv,
+        top_hold_s: t[top] - t[k], lower_speed: top < n - 1 ? maxF(slice(v, top, n)) : NaNv,
+        lowered_frac: seg.lowered_frac === undefined ? NaNv : seg.lowered_frac,
+        pull_seen: seen ? 1 : 0, pull_s: seen ? t[k] - t[s] : NaNv,
+        top_conf: confMean(sig, hold[0], hold[1], [5, 6, 11, 12, 13, 14]),
+      });
+    }
+    return f;
+  }
+
+  /** (29, T) input of the networks: joints relative to the mid-hip, the lift signal, 3 angles, mask. */
+  function sequence(sig, lift, seg, T = 64) {
+    const s = seg.start, e = seg.end, idx = [s, e + 1];
+    const hip = at(sig.mid("l_hip", "r_hip"), idx), u = at(sig.unit, idx), ch = [];
+    for (const j of SEQ_JOINTS) {
+      const p = at(sig.p(j), idx);
+      ch.push(p.map((q, i) => (q[0] - hip[i][0]) / u[i]));
+      ch.push(p.map((q, i) => (q[1] - hip[i][1]) / u[i]));
+    }
+    const bar = at(bar_signal(sig, lift), idx), bmin = minF(bar);
+    ch.push(fin(bar).length ? bar.map((v) => v - bmin) : bar);
+    ch.push(at(sig.side_angle("hip", "knee", "ankle"), idx).map((v) => v / 180));
+    ch.push(at(sig.side_angle("shoulder", "hip", "knee"), idx).map((v) => v / 180));
+    ch.push(at(sig.side_angle("shoulder", "elbow", "wrist"), idx).map((v) => v / 180));
+    const m = ch[0].length;
+    ch.push(ch[0].map((_, i) => (ch.every((c) => isF(c[i])) ? 1 : 0)));
+    const src = linspace(0, 1, m), dst = linspace(0, 1, T);
+    return ch.map((v) => {
+      const xs = [], ys = [];
+      v.forEach((val, i) => { if (isF(val)) { xs.push(src[i]); ys.push(val); } });
+      return xs.length >= 2 ? interp(dst, xs, ys).map(Math.fround) : new Array(T).fill(0);
+    });
+  }
+
+  // ------------------------------------------------------------------ judges
+  const sigm = (z) => 1 / (1 + Math.exp(-Math.min(30, Math.max(-30, z))));
+
+  /** Learned rule book: {p_no, no, card, top_card, broken} */
+  function ruleBook(book, f) {
+    const m = book.lifts[f.lift];
+    if (!m) return { p_no: 0, no: false, card: "-", top_card: "-", broken: [] };
+    const wv = m.rules.map((q) => {
+      const x = f[q.feature];
+      if (x === undefined || x === null || !isF(Number(x))) return 0;
+      const sg = q.dir === "min" ? 1 : -1;
+      return q.reliability * sigm(sg * (q.thr - Number(x)) / q.soft);
+    });
+    let prod = 1; for (const v of wv) prod *= 1 - v;
+    const p = 1 - (1 - m.leak) * prod;
+    let top = 0; for (let i = 1; i < wv.length; i++) if (wv[i] > wv[top]) top = i;
+    const no = p >= 0.5;
+    const q = m.rules[top];
+    return { p_no: p, no, card: no && m.rules.length ? q.card : "-", top_card: m.rules.length ? q.card : "-",
+      broken: m.rules.filter((_, i) => wv[i] >= 0.5).map((r) => r.name), top_rule: q ? q.name : null,
+      top: q ? { name: q.name, feature: q.feature, dir: q.dir, thr: q.thr, value: Number(f[q.feature]), w: wv[top] } : null };
+  }
+
+  // dense helpers: weights {shape, data}
+  function linear(x, W, b) {                      // x: [n_in], W: [out, in]
+    const [o, i] = W.shape, y = new Float64Array(o);
+    for (let r = 0; r < o; r++) { let s = b ? b.data[r] : 0; const off = r * i; for (let c = 0; c < i; c++) s += W.data[off + c] * x[c]; y[r] = s; }
+    return y;
+  }
+  function layerNorm(x, g, b, eps = 1e-5) {
+    let m = 0; for (const v of x) m += v; m /= x.length;
+    let v2 = 0; for (const v of x) v2 += (v - m) * (v - m); v2 /= x.length;
+    const d = Math.sqrt(v2 + eps), y = new Float64Array(x.length);
+    for (let i = 0; i < x.length; i++) y[i] = (x[i] - m) / d * g.data[i] + b.data[i];
+    return y;
+  }
+  function erf(x) {                               // |error| < 1.2e-7 (Numerical Recipes erfc)
+    const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+    const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 +
+      t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+    return x >= 0 ? 1 - r : r - 1;
+  }
+  const gelu = (v) => 0.5 * v * (1 + erf(v / Math.SQRT2));
+
+  function attention(X, P, pre, heads) {          // X: L tokens x d (already normalised); PyTorch MHA without mask
+    const L = X.length, d = X[0].length, dh = d / heads, sc = 1 / Math.sqrt(dh);
+    const qkv = X.map((x) => linear(x, P[pre + "qkv.weight"], P[pre + "qkv.bias"]));
+    const out = X.map(() => new Float64Array(d));
+    for (let h = 0; h < heads; h++) {
+      const qo = h * dh, ko = d + h * dh, vo = 2 * d + h * dh;
+      for (let i = 0; i < L; i++) {
+        const w = new Float64Array(L); let mx = -Infinity;
+        for (let j = 0; j < L; j++) { let s = 0; for (let c = 0; c < dh; c++) s += qkv[i][qo + c] * qkv[j][ko + c]; w[j] = s * sc; if (w[j] > mx) mx = w[j]; }
+        let z = 0; for (let j = 0; j < L; j++) { w[j] = Math.exp(w[j] - mx); z += w[j]; }
+        for (let j = 0; j < L; j++) { const a = w[j] / z; for (let c = 0; c < dh; c++) out[i][qo + c] += a * qkv[j][vo + c]; }
+      }
+    }
+    return out.map((o) => linear(o, P[pre + "out.weight"], P[pre + "out.bias"]));
+  }
+
+  /** One transformer network: P(no lift) and P(card) for X (C x T). */
+  function transformerNet(meta, P, X, lift) {
+    const T = X[0].length, C = X.length, nj = meta.n_joint_ch, d = P["token_emb"].shape[3], heads = meta.cfg.heads;
+    const limbs = meta.limbs, S = limbs.length + 1;
+    if (meta.cfg.hop_bias) throw new Error("hop bias not supported in this port");
+    const lid = meta.lift_ids[lift];
+    // tokens (T x S x d)
+    let H = [];
+    for (let t = 0; t < T; t++) {
+      const J = []; for (let j = 0; j < nj / 2; j++) J.push([X[2 * j][t], X[2 * j + 1][t]]);
+      const Jp = []; if (t > 0) for (let j = 0; j < nj / 2; j++) Jp.push([X[2 * j][t - 1], X[2 * j + 1][t - 1]]);
+      const row = [];
+      limbs.forEach(([a, b], li) => {
+        const vx = J[b][0] - J[a][0], vy = J[b][1] - J[a][1], len = Math.hypot(vx, vy);
+        const mx = (J[a][0] + J[b][0]) / 2, my = (J[a][1] + J[b][1]) / 2;
+        let velx = 0, vely = 0;
+        if (t > 0) { velx = (mx - (Jp[a][0] + Jp[b][0]) / 2) * T / 8; vely = (my - (Jp[a][1] + Jp[b][1]) / 2) * T / 8; }
+        row.push(linear([vx, vy, len, mx, my, velx, vely], P["limb_in.weight"], P["limb_in.bias"]));
+      });
+      const fr = []; for (let c = nj; c < C; c++) fr.push(X[c][t]);
+      row.push(linear(fr, P["frame_in.weight"], P["frame_in.bias"]));
+      const te = P["token_emb"].data, ti = P["time_emb"].data, le = P["lift.weight"].data;
+      for (let s = 0; s < S; s++) for (let c = 0; c < d; c++) row[s][c] += te[s * d + c] + ti[t * d + c] + le[lid * d + c];
+      H.push(row);
+    }
+    const nb = Object.keys(P).filter((k) => /^blocks\.\d+\.norm_s\.weight$/.test(k)).length;
+    for (let bi = 0; bi < nb; bi++) {
+      const pre = "blocks." + bi + ".";
+      for (let t = 0; t < T; t++) {              // limbs of one frame
+        const nx = H[t].map((x) => layerNorm(x, P[pre + "norm_s.weight"], P[pre + "norm_s.bias"]));
+        const a = attention(nx, P, pre + "attn_s.", heads);
+        for (let s = 0; s < S; s++) for (let c = 0; c < d; c++) H[t][s][c] += a[s][c];
+      }
+      for (let s = 0; s < S; s++) {               // one limb over time
+        const nx = H.map((row) => layerNorm(row[s], P[pre + "norm_t.weight"], P[pre + "norm_t.bias"]));
+        const a = attention(nx, P, pre + "attn_t.", heads);
+        for (let t = 0; t < T; t++) for (let c = 0; c < d; c++) H[t][s][c] += a[t][c];
+      }
+      for (let t = 0; t < T; t++) for (let s = 0; s < S; s++) {
+        const z = layerNorm(H[t][s], P[pre + "norm_m.weight"], P[pre + "norm_m.bias"]);
+        const h1 = linear(z, P[pre + "mlp.0.weight"], P[pre + "mlp.0.bias"]).map(gelu);
+        const h2 = linear(h1, P[pre + "mlp.3.weight"], P[pre + "mlp.3.bias"]);
+        for (let c = 0; c < d; c++) H[t][s][c] += h2[c];
+      }
+    }
+    const flat = []; for (let t = 0; t < T; t++) for (let s = 0; s < S; s++) flat.push(layerNorm(H[t][s], P["norm.weight"], P["norm.bias"]));
+    let g = new Float64Array(d);
+    if (P["query"]) {
+      const q = P["query"].data, sc = Math.sqrt(d), w = flat.map((x) => { let s = 0; for (let c = 0; c < d; c++) s += x[c] * q[c]; return s / sc; });
+      const mx = Math.max(...w); let z = 0; const e = w.map((v) => { const ev = Math.exp(v - mx); z += ev; return ev; });
+      flat.forEach((x, i) => { for (let c = 0; c < d; c++) g[c] += e[i] / z * x[c]; });
+    } else { flat.forEach((x) => { for (let c = 0; c < d; c++) g[c] += x[c] / flat.length; }); }
+    const h = linear(g, P["head.0.weight"], P["head.0.bias"]).map(gelu);
+    const logit = linear(h, P["head.3.weight"], P["head.3.bias"])[0];
+    let cards = null;
+    if (P["card_head.weight"]) {
+      const cl = linear(g, P["card_head.weight"], P["card_head.bias"]), mx = Math.max(...cl);
+      let z = 0; const e = Array.from(cl, (v) => { const ev = Math.exp(v - mx); z += ev; return ev; });
+      cards = e.map((v) => v / z);
+    }
+    return { p: sigm(logit), cards };
+  }
+  function transformer(model, X, lift) {
+    const outs = model.nets.map((P) => transformerNet(model, P, X, lift));
+    const p = outs.reduce((s, o) => s + o.p, 0) / outs.length;
+    let cards = null;
+    if (outs[0].cards) { cards = outs[0].cards.map((_, i) => outs.reduce((s, o) => s + o.cards[i], 0) / outs.length); }
+    const names = Object.keys(model.card_ids).sort((a, b) => model.card_ids[a] - model.card_ids[b]);
+    let card = "-";
+    if (cards) { let b = 1; for (let i = 2; i < cards.length; i++) if (cards[i] > cards[b]) b = i; card = names[b]; }
+    return { p_no: p, no: p >= 0.5, card, cards, per_net: outs.map((o) => o.p) };
+  }
+
+  function cnnNet(net, X) {                       // X: C x T
+    let h = X.map((r) => Float64Array.from(r));
+    for (const L of net.convs) {
+      const [co, ci, ks] = L.w.shape, Tn = h[0].length, dil = L.dilation, pad = L.padding, out = [];
+      for (let o = 0; o < co; o++) {
+        const y = new Float64Array(Tn);
+        for (let t = 0; t < Tn; t++) {
+          let s = L.b.data[o];
+          for (let c = 0; c < ci; c++) {
+            const off = (o * ci + c) * ks, row = h[c];
+            for (let k = 0; k < ks; k++) { const ti = t - pad + k * dil; if (ti >= 0 && ti < Tn) s += L.w.data[off + k] * row[ti]; }
+          }
+          y[t] = s > 0 ? s : 0;                  // BatchNorm folded in, then ReLU
+        }
+        out.push(y);
+      }
+      h = out;
+    }
+    const pooled = h.map((r) => Math.max(...r));
+    const z = linear(pooled, net.fc_w, net.fc_b), mx = Math.max(z[0], z[1]);
+    const e0 = Math.exp(z[0] - mx), e1 = Math.exp(z[1] - mx);
+    return e1 / (e0 + e1);
+  }
+  function cnn(model, X, lift) {
+    const nets = model.lifts[lift] || [];
+    const ps = nets.map((n) => cnnNet(n, X));
+    const p = ps.reduce((s, v) => s + v, 0) / Math.max(1, ps.length);
+    return { p_no: p, no: p >= 0.5, per_net: ps };
+  }
+
+  /** The referee panel: three lights, majority decides; card from the transformer when it gave a red light. */
+  function panel(rules, cnnR, tf) {
+    const lights = [rules.no, cnnR.no, tf.no], red = lights.filter(Boolean).length, no = red >= 2;
+    let card = null;
+    if (no) {
+      const cards = [];
+      if (tf.no && ["red", "blue", "yellow"].includes(tf.card)) cards.push(tf.card);
+      if (rules.no && ["red", "blue", "yellow"].includes(rules.card)) cards.push(rules.card);
+      // most common card of the red lights; a tie goes to the transformer (train_eval.CARD_TRUST);
+      // no card among the red lights: the card of the rule closest to breaking
+      card = cards.length ? cards[0] : rules.top_card;
+      if (!["red", "blue", "yellow"].includes(card)) card = null;
+    }
+    return { no, red, lights, card };
+  }
+
+  const api = { KP, LIFTS, pyRound, median, percentile, savgol, fill_gaps, smooth, median3, median_filter, find_peaks,
+    make_signals, adapt_keypoints, classify_lift, bar_signal, find_lift, compute, sequence, torso_tilt, ruleBook, transformer, transformerNet,
+    cnn, cnnNet, panel, erf, gelu };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.JudgeCore = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+/* Lift or no lift - finding the lifter's joints in a video: MoveNet MultiPose Lightning (everyone, which
+   one is the lifter: plj/lifter.py) and MoveNet Thunder (the lifter's precise joints). Browser and Node.
+   PoseCore.create(tf, {thunder, multi}) -> helpers and analyse(). */
+(function (root) {
+  "use strict";
+  const POSE = 256;
+
+  function create(tf, models, FPS = 15) {
+    // ------------------------------------------------------------------ MoveNet with the standard crop-around-the-person
+    function initCrop(H, W) {
+      if (W > H) { const h = W / H, y0 = (H / 2 - W / 2) / H; return { yMin: y0, xMin: 0, yMax: y0 + h, xMax: 1 }; }
+      const w = H / W, x0 = (W / 2 - H / 2) / W; return { yMin: 0, xMin: x0, yMax: 1, xMax: x0 + w };
+    }
+    function nextCrop(kp, H, W) {          // kp: 17 x [x, y, score] in pixels; null when the torso was not seen
+      const vis = (i) => kp[i][2] > 0.2;
+      if (!((vis(11) || vis(12)) && (vis(5) || vis(6)))) return null;
+      const cy = (kp[11][1] + kp[12][1]) / 2, cx = (kp[11][0] + kp[12][0]) / 2;
+      let ty = 0, tx = 0, by = 0, bx = 0;
+      for (const i of [5, 6, 11, 12]) { ty = Math.max(ty, Math.abs(cy - kp[i][1])); tx = Math.max(tx, Math.abs(cx - kp[i][0])); }
+      for (let i = 0; i < 17; i++) if (vis(i)) { by = Math.max(by, Math.abs(cy - kp[i][1])); bx = Math.max(bx, Math.abs(cx - kp[i][0])); }
+      let half = Math.max(tx * 1.9, ty * 1.9, by * 1.2, bx * 1.2);
+      half = Math.min(half, Math.max(cx, W - cx, cy, H - cy));
+      if (half > Math.max(W, H) / 2) return null;
+      return { yMin: (cy - half) / H, xMin: (cx - half) / W, yMax: (cy + half) / H, xMax: (cx + half) / W };
+    }
+    function cropInput(frame, crop) {               // frame: H x W x 3 tensor
+      return tf.tidy(() => tf.image.cropAndResize(frame.toFloat().expandDims(0), [[crop.yMin, crop.xMin, crop.yMax, crop.xMax]], [0],
+        [POSE, POSE], "bilinear", 0).toInt());
+    }
+    /** One person's 17 joints [x, y, score] (pixels): MoveNet Thunder on a square crop. */
+    async function poseFrame(frame, crop) {
+      const [H, W] = frame.shape, input = cropInput(frame, crop);
+      const out = models.thunder.execute(input);
+      const d = await out.data();
+      input.dispose(); out.dispose();
+      const kp = [];
+      for (let i = 0; i < 17; i++) {
+        const y = (crop.yMin + d[3 * i] * (crop.yMax - crop.yMin)) * H, x = (crop.xMin + d[3 * i + 1] * (crop.xMax - crop.xMin)) * W;
+        kp.push([x, y, d[3 * i + 2]]);
+      }
+      return kp;
+    }
+    /** Everyone in the frame: [{box: [x0, y0, x1, y1], kp: 17 x [x, y, score], score}] (MoveNet MultiPose). */
+    async function peopleFrame(frame) {
+      const [H, W] = frame.shape, crop = initCrop(H, W), input = cropInput(frame, crop);
+      const out = models.multi.execute(input);
+      const d = await out.data();
+      input.dispose(); out.dispose();
+      const cw = crop.xMax - crop.xMin, ch = crop.yMax - crop.yMin, X = (v) => (crop.xMin + v * cw) * W, Y = (v) => (crop.yMin + v * ch) * H;
+      const people = [];
+      for (let p = 0; p < 6; p++) {
+        const o = p * 56;
+        if (d[o + 55] < 0.2) continue;
+        const kp = [];
+        for (let k = 0; k < 17; k++) kp.push([X(d[o + 3 * k + 1]), Y(d[o + 3 * k]), d[o + 3 * k + 2]]);
+        people.push({ box: [X(d[o + 52]), Y(d[o + 51]), X(d[o + 54]), Y(d[o + 53])], kp, score: d[o + 55] });
+      }
+      return people;
+    }
+
+    // ------------------------------------------------------------------ which person is the lifter (plj/lifter.py)
+    function iou(a, b) {
+      const w = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])), h = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+      const u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h;
+      return u > 0 ? w * h / u : 0;
+    }
+    /** How far apart two detections' joints are, in units of the person's height (Infinity: too few joints). */
+    function poseDist(a, b) {
+      const h = Math.max(1, (a.box[3] - a.box[1] + b.box[3] - b.box[1]) / 2);
+      let s = 0, k = 0;
+      for (let j = 5; j < 17; j++) if (a.kp[j][2] >= 0.3 && b.kp[j][2] >= 0.3) { s += Math.hypot(a.kp[j][0] - b.kp[j][0], a.kp[j][1] - b.kp[j][1]); k++; }
+      return k >= 4 ? s / k / h : Infinity;
+    }
+    /** Where a track's person should be at frame i: linear from its last two detections (people move
+        smoothly between looks 0.2 s apart; the lifter moves the most). */
+    function predict(tk, i) {
+      const m = tk.members, b = m[m.length - 1], a = m.length > 1 ? m[m.length - 2] : null;
+      if (!a || b.i === a.i || i - b.i > 2 * (b.i - a.i)) return b;
+      const w = (i - b.i) / (b.i - a.i);
+      return { box: b.box.map((v, c) => v + (v - a.box[c]) * w),
+        kp: b.kp.map((p, j) => (p[2] >= 0.3 && a.kp[j][2] >= 0.3 ? [p[0] + (p[0] - a.kp[j][0]) * w, p[1] + (p[1] - a.kp[j][1]) * w, p[2]] : p)) };
+    }
+    /** frames: [{i (frame index), people}] -> tracks [{members: [{i, box, kp}]}]. A detection continues the
+        track whose (predicted) person overlaps it (boxes) and stands like it (joints); people crowding the
+        lifter overlap in boxes but not in joints. Fragments of one person are then joined. */
+    function track(frames) {
+      const tracks = [];
+      for (const fr of frames) {
+        const pairs = [];
+        fr.people.forEach((p, pi) => tracks.forEach((tk, ti) => {
+          const last = tk.members[tk.members.length - 1], gap = fr.i - last.i;
+          if (gap > 3 * FPS) return;
+          const pr = predict(tk, fr.i), ov = Math.max(iou(p.box, last.box), iou(p.box, pr.box));
+          const pd = Math.min(poseDist(p, last), poseDist(p, pr)), limit = 0.12 + 0.04 * gap / 3;
+          if (ov >= 0.2 && (pd < limit || (!Number.isFinite(pd) && ov >= 0.5))) pairs.push([(Number.isFinite(pd) ? pd : limit) - 0.1 * ov, pi, ti]);
+        }));
+        pairs.sort((a, b) => a[0] - b[0]);
+        const usedP = new Set(), usedT = new Set();
+        for (const [, pi, ti] of pairs) {
+          if (usedP.has(pi) || usedT.has(ti)) continue;
+          usedP.add(pi); usedT.add(ti);
+          tracks[ti].members.push(Object.assign({ i: fr.i }, fr.people[pi]));
+        }
+        fr.people.forEach((p, pi) => { if (!usedP.has(pi)) tracks.push({ members: [Object.assign({ i: fr.i }, p)] }); });
+      }
+      return join(tracks);
+    }
+    /** Join a track that ends with one that starts soon after in the same place and pose (plj.lifter stitching). */
+    function join(tracks) {
+      let ts = tracks.slice();
+      for (let changed = true; changed;) {
+        changed = false;
+        let best = null;
+        for (const A of ts) for (const B of ts) {
+          if (A === B) continue;
+          const a = A.members[A.members.length - 1], b = B.members[0], gap = b.i - a.i;
+          if (gap <= 0 || gap > 2.5 * FPS) continue;
+          const pr = predict(A, b.i), ov = Math.max(iou(a.box, b.box), iou(pr.box, b.box)), pd = Math.min(poseDist(a, b), poseDist(pr, b));
+          if (ov < 0.3 || pd > 0.3) continue;
+          const cost = gap / FPS + (Number.isFinite(pd) ? pd : 0.3) - ov;
+          if (!best || cost < best[0]) best = [cost, A, B];
+        }
+        if (best) { best[1].members = best[1].members.concat(best[2].members); ts = ts.filter((t) => t !== best[2]); changed = true; }
+      }
+      return ts;
+    }
+    const nanmed = (a) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; };
+    const pct = (a, q) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); if (!s.length) return NaN; const p = (s.length - 1) * q, i = Math.floor(p); return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (p - i); };
+    /** plj.lifter.score_tracks: present, central, big, moving vertically, and the one lying down is favoured
+        (bench). Unlike plj.lifter there is no squat cue (hands at the shoulders): MultiPose places the
+        lifter's hands poorly next to the plates, and the cue picked spotters on test clips. */
+    function scoreTrack(tk, nFrames, W, H, lift) {
+      const m = tk.members, P = (k, j) => (k[j][2] >= 0.3 ? k[j] : [NaN, NaN]);
+      const mean2 = (a, b) => [0, 1].map((c) => { const v = [a[c], b[c]].filter(Number.isFinite); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : NaN; });
+      const cx = m.map((q) => (q.box[0] + q.box[2]) / 2 / W), bh = m.map((q) => (q.box[3] - q.box[1]) / H);
+      const presence = Math.min(1, m.length / Math.max(1, nFrames));
+      const centrality = 1 - Math.min(1, 2 * Math.abs(nanmed(cx) - 0.5));
+      const size = nanmed(bh);
+      const sh = m.map((q) => mean2(P(q.kp, 5), P(q.kp, 6))), hp = m.map((q) => mean2(P(q.kp, 11), P(q.kp, 12)));
+      const shY = sh.map((p) => p[1] / H);
+      const motion = shY.filter(Number.isFinite).length > 3 ? (pct(shY, 0.95) - pct(shY, 0.05)) / Math.max(size, 1e-3) : 0;
+      const lying = (() => { const v = sh.map((s, i) => { const dx = hp[i][0] - s[0], dy = hp[i][1] - s[1]; return Number.isFinite(dx + dy) ? Math.atan2(Math.abs(dx), dy) * 180 / Math.PI : NaN; }).filter(Number.isFinite); return v.length ? v.filter((x) => x > 70).length / v.length : 0; })();
+      const cue = lift === "bench" ? 0.2 + lying : lift === "deadlift" ? 1 : 1 + 2 * lying;
+      const score = presence * (0.3 + centrality) * (0.3 + Math.min(motion, 1)) * Math.sqrt(Math.max(size, 1e-3)) * cue;
+      if (tk.debug) Object.assign(tk.debug, { presence, centrality, size, motion, cue, lying, score });
+      return score;
+    }
+    /** Tracks ranked by how much they look like the lifter: [{tk, score, box (a typical box), i (its frame)}]. */
+    function rank(frames, W, H, lift) {
+      const tracks = track(frames);
+      return tracks.map((tk) => {
+        const q = tk.members[Math.floor(tk.members.length / 2)];
+        return { tk, score: scoreTrack(tk, frames.length, W, H, lift), box: q.box, i: q.i };
+      }).sort((a, b) => b.score - a.score);
+    }
+    /** The ranked track whose box holds the tapped spot ({x, y, i}) around that moment (nearest centre), else null. */
+    function tapped(ranked, at) {
+      let best = null, bd = Infinity;
+      for (const r of ranked) for (const q of r.tk.members) {
+        if (Math.abs(q.i - at.i) > FPS) continue;
+        if (!(at.x >= q.box[0] && at.x <= q.box[2] && at.y >= q.box[1] && at.y <= q.box[3])) continue;
+        const d = Math.hypot(at.x - (q.box[0] + q.box[2]) / 2, at.y - (q.box[1] + q.box[3]) / 2) + 5 * Math.abs(q.i - at.i);
+        if (d < bd) { bd = d; best = r; }
+      }
+      return best;
+    }
+    /** Per frame (n): the track's person as {box, kp} (interpolated between the frames looked at). */
+    function expand(tk, n) {
+      const mem = tk.members, out = new Array(n).fill(null);
+      const mix = (a, b, w) => ({ box: a.box.map((v, c) => v + (b.box[c] - v) * w),
+        kp: a.kp.map((p, j) => [p[0] + (b.kp[j][0] - p[0]) * w, p[1] + (b.kp[j][1] - p[1]) * w, Math.min(p[2], b.kp[j][2])]) });
+      for (let k = 0; k < mem.length; k++) {
+        const a = mem[k], b = mem[k + 1] || a;
+        for (let i = a.i; i <= (k + 1 < mem.length ? b.i : a.i) && i < n; i++) out[i] = mix(a, b, b.i > a.i ? (i - a.i) / (b.i - a.i) : 0);
+      }
+      for (let i = Math.min(n, mem[0].i) - 1; i >= 0; i--) out[i] = out[i + 1];          // hold before the first / after the last
+      for (let i = mem[mem.length - 1].i + 1; i < n; i++) out[i] = out[i - 1];
+      return out;
+    }
+    /** Is the choice close? (the runner-up scores at least `ratio` of the best) */
+    const ambiguous = (ranked, ratio = 0.6) => ranked.length > 1 && ranked[1].score >= ratio * ranked[0].score;
+    /** Did Thunder read the same person as MultiPose? (mid-hip and mid-shoulder within 0.4 torso lengths) */
+    function samePerson(kp, ref) {
+      const ok = (k, j) => k[j][2] >= 0.3;
+      if (!(ok(ref, 5) && ok(ref, 6) && ok(ref, 11) && ok(ref, 12))) return true;           // nothing to compare with
+      if (!(ok(kp, 5) && ok(kp, 6) && ok(kp, 11) && ok(kp, 12))) return false;
+      const m = (k, a, b) => [(k[a][0] + k[b][0]) / 2, (k[a][1] + k[b][1]) / 2];
+      const rs = m(ref, 5, 6), rh = m(ref, 11, 12), ks = m(kp, 5, 6), kh = m(kp, 11, 12), torso = Math.hypot(rs[0] - rh[0], rs[1] - rh[1]);
+      return Math.hypot(ks[0] - rs[0], ks[1] - rs[1]) < 0.4 * torso && Math.hypot(kh[0] - rh[0], kh[1] - rh[1]) < 0.4 * torso;
+    }
+    function boxCrop(box, H, W) {
+      const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+      let half = 0.6 * Math.max(box[2] - box[0], box[3] - box[1]);
+      half = Math.max(half, 0.1 * Math.max(W, H));
+      return { yMin: (cy - half) / H, xMin: (cx - half) / W, yMax: (cy + half) / H, xMax: (cx + half) / W };
+    }
+
+
+  /** Two passes over n frames (readFrame(i) -> H x W x 3 tensor, disposed here). lift: squat / bench /
+      deadlift / auto (only steers who the lifter is); at = {x, y, i}: the person tapped; people: frames of
+      an earlier first pass of the same video. onProgress(stage "people" | "joints", i, n, {people | kp, frame}).
+      -> {t, kps (T x 17 x [x, y]), conf (T x 17), boxes, swaps, people} */
+  async function analyse({ n, W, H, readFrame, lift = "auto", at = null, people = null, onProgress = null, step = 3, peopleOnly = false,
+    askLifter = null, keepRaw = false }) {
+    if (!people) {
+      people = [];
+      for (let i = 0; i < n; i += step) {
+        const frame = await readFrame(i);
+        const ps = await peopleFrame(frame);
+        people.push({ i, people: ps });
+        if (onProgress) await onProgress("people", i, n, { people: ps, frame });
+        frame.dispose();
+      }
+    }
+    if (peopleOnly) return { people };
+    const ranked = rank(people, W, H, lift);
+    let pick = ranked.length ? ranked[0] : null, asked = false, start = initCrop(H, W);
+    if (at) {                                  // the person tapped; nobody found there: follow whoever Thunder finds at the spot
+      pick = tapped(ranked, at);
+      if (!pick) { const half = 0.3 * Math.max(W, H); start = { yMin: (at.y - half) / H, xMin: (at.x - half) / W, yMax: (at.y + half) / H, xMax: (at.x + half) / W }; }
+    }
+    else if (askLifter && ambiguous(ranked)) {                // two people look like the lifter: ask
+      // one frame where most of the candidates were seen, and each one's box there
+      const top = ranked.slice(0, 4), seen = new Map();
+      for (const r of top) for (const q of r.tk.members) seen.set(q.i, (seen.get(q.i) || 0) + 1);
+      let f = top[0].i, most = 0;
+      for (const [i, c] of seen) if (c > most || (c === most && Math.abs(i - top[0].i) < Math.abs(f - top[0].i))) { f = i; most = c; }
+      const boxes = top.map((r) => r.tk.members.reduce((b, q) => (Math.abs(q.i - f) < Math.abs(b.i - f) ? q : b)).box);
+      const k = await askLifter({ i: f, boxes });
+      if (Number.isInteger(k) && top[k]) pick = top[k];
+      asked = true;
+    }
+    const lifter = pick ? expand(pick.tk, n) : null;
+    const t = [], kps = [], conf = [], raw = keepRaw ? [] : null;
+    let prev = null, swaps = 0;                      // prev: the crop around the lifter's joints in the previous frame
+    for (let i = 0; i < n; i++) {
+      const frame = await readFrame(i);
+      const L = lifter ? lifter[i] : null;
+      const aim = L ? (nextCrop(L.kp, H, W) || boxCrop(L.box, H, W)) : null;
+      let kp = await poseFrame(frame, prev || aim || start);
+      // drifted to someone else? aim at the lifter again. Thunder's joints are kept either way: swapping in
+      // MultiPose's coarser joints made the signals jumpier and was wrong as often as right on test clips
+      if (L && !samePerson(kp, L.kp) && prev && aim) { kp = await poseFrame(frame, aim); swaps++; }
+      if (raw) raw.push(kp.map((p) => p.slice()));
+      prev = nextCrop(kp, H, W);
+      t.push(i / FPS); kps.push(kp.map((p) => [p[0], p[1]])); conf.push(kp.map((p) => p[2]));
+      if (onProgress) await onProgress("joints", i, n, { kp, frame });
+      frame.dispose();
+    }
+    return { t, kps, conf, boxes: lifter ? lifter.map((q) => q && q.box) : null, swaps, people, asked, candidates: ranked.length,
+      raw, lifterKp: keepRaw && lifter ? lifter.map((q) => q && q.kp) : null };
+  }
+
+  /** Live camera: one frame at a time. Every `every`-th frame MultiPose looks at everyone; the lifter is the
+      top-ranked track over the last `window` looks (or the person tapped); Thunder reads the lifter's joints
+      on a crop that follows them. step(frame, t) -> {kp, lifterBox, people, unsure}. */
+  function liveTracker({ W, H, lift = "auto", every = 4, window = 45 }) {
+    let k = 0, prev = null, looks = [], chosen = null, tapAt = null, lastRank = [], userChose = false;
+    async function step(frame) {
+      let people = null;
+      if (k % every === 0) {
+        people = await peopleFrame(frame);
+        looks.push({ i: k, people });
+        while (looks.length > window) looks.shift();
+        lastRank = rank(looks, W, H, lift);
+        if (tapAt) { const r = tapped(lastRank, tapAt); if (r) chosen = r.tk.members[r.tk.members.length - 1]; tapAt = null; }
+        else if (chosen) {             // keep following the chosen person: the track whose latest look continues it
+          let best = null, bd = Infinity;
+          for (const r of lastRank) {
+            const q = r.tk.members[r.tk.members.length - 1];
+            if (k - q.i > 3 * every) continue;
+            const d = 1 - iou(q.box, chosen.box) + (Number.isFinite(poseDist(q, chosen)) ? poseDist(q, chosen) : 0.3);
+            if (d < bd) { bd = d; best = q; }
+          }
+          chosen = best && bd < 1.2 ? best : (lastRank[0] ? lastRank[0].tk.members[lastRank[0].tk.members.length - 1] : null);
+        } else if (lastRank[0]) chosen = lastRank[0].tk.members[lastRank[0].tk.members.length - 1];
+      }
+      const aim = chosen ? (nextCrop(chosen.kp, H, W) || boxCrop(chosen.box, H, W)) : null;
+      let kp = await poseFrame(frame, prev || aim || initCrop(H, W));
+      if (chosen && k - chosen.i <= every && !samePerson(kp, chosen.kp) && prev && aim) kp = await poseFrame(frame, aim);
+      prev = nextCrop(kp, H, W);
+      k++;
+      return { kp, lifterBox: chosen ? chosen.box : null, people, unsure: !userChose && ambiguous(lastRank) };
+    }
+    return { step, tap: (x, y) => { tapAt = { x, y, i: k - (k % every) }; prev = null; userChose = true; },
+      reset: () => { k = 0; prev = null; looks = []; chosen = null; userChose = false; } };
+  }
+
+  return { initCrop, nextCrop, boxCrop, poseFrame, peopleFrame, iou, poseDist, predict, track, join, scoreTrack, rank, tapped, expand,
+    ambiguous, samePerson, analyse, liveTracker };
+  }
+
+  const api = { create, POSE };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.PoseCore = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  "use strict";
+  const J = window.JudgeCore;
+  const $ = (id) => document.getElementById(id);
+  const FPS = 15, MAX_S = 40, POSE = 256;
+  const SKELETON = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]];
+  let liftChoice = "auto", judges = null, model = null, modelLoading = null, current = null, playing = false, raf = 0;
+  let lastPose = null;                 // the latest analysed video: {pose, video}; a new lift choice re-judges it
+  let shownIndex = 0;                  // frame index on the replay canvas (a tap there picks the lifter)
+
+  // ------------------------------------------------------------------ lift choice
+  document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+    liftChoice = b.dataset.lift;
+    document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    if (live && live.running) return;                     // live: the next rep is judged as this lift
+    if (lastPose && liftChoice !== "auto" && !(current && current.pose === lastPose.pose && current.lift === liftChoice)) {
+      $("lift-pick").hidden = true;
+      judgeAndShow(lastPose.pose, liftChoice, lastPose.video);
+    }
+  }));
+
+  // ------------------------------------------------------------------ loading
+  async function getJson(path) {
+    const r = await fetch(path);
+    if (!r.ok) throw new Error(path + " could not be loaded (" + r.status + ")");
+    return r.json();
+  }
+  // the three referees, and the correction that makes MoveNet joints look like the YOLO-pose ones they learned from
+  const judgesReady = Promise.all([getJson("judges/rules.json"), getJson("judges/transformer.json"), getJson("judges/cnn.json"),
+    getJson("judges/movenet_cal.json").catch(() => null)])
+    .then(([rules, transformer, cnn, cal]) => (judges = { rules, transformer, cnn, cal }));
+  function b64bytes(s) {
+    const bin = atob(s), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  // MoveNet graph models; their weights come as base64 text files next to the page
+  async function loadGraph(dir) {
+    const mj = await getJson(dir + "/model.json");
+    const parts = await Promise.all(mj.b64_chunks.map(async (c) => {
+      const r = await fetch(dir + "/" + c);
+      if (!r.ok) throw new Error("The pose model could not be loaded (" + r.status + ")");
+      return b64bytes(await r.text());
+    }));
+    const weightData = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let off = 0; for (const p of parts) { weightData.set(p, off); off += p.length; }
+    return tf.loadGraphModel(tf.io.fromMemory({
+      modelTopology: mj.modelTopology, weightSpecs: mj.weightsManifest.flatMap((g) => g.weights),
+      weightData: weightData.buffer, format: mj.format, generatedBy: mj.generatedBy, convertedBy: mj.convertedBy,
+      signature: mj.signature, userDefinedMetadata: mj.userDefinedMetadata }));
+  }
+  /** {thunder: one person's joints on a crop, multi: everyone in the frame (finds the lifter)} */
+  function loadModel() {
+    if (!modelLoading) modelLoading = (async () => {
+      if (typeof tf === "undefined") throw new Error("The pose library could not be loaded. Check the connection and reload the page.");
+      let backend = "webgl";
+      try { if (!(await tf.setBackend("webgl"))) throw new Error("no webgl"); } catch (e) { backend = "cpu"; await tf.setBackend("cpu"); }
+      await tf.ready();
+      const [thunder, multi] = await Promise.all([loadGraph("movenet/thunder"), loadGraph("movenet/multipose")]);
+      tf.tidy(() => { thunder.execute(tf.zeros([1, POSE, POSE, 3], "int32")); multi.execute(tf.zeros([1, POSE, POSE, 3], "int32")); });
+      model = { thunder, multi, backend };
+      return model;
+    })();
+    modelLoading.catch(() => { modelLoading = null; });                      // allow a retry
+    return modelLoading;
+  }
+
+  // ------------------------------------------------------------------ status
+  function status(text, frac, isErr) {
+    $("status").hidden = false;
+    const p = $("status-text");
+    p.textContent = text;
+    p.className = isErr ? "err" : "";
+    if (frac !== undefined) $("status-bar").style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + "%";
+  }
+
+  // ------------------------------------------------------------------ video -> keypoints
+  function videoError(video) {
+    const code = video.error ? video.error.code : 0;
+    return new Error("This video could not be opened here" + (code ? " (media error " + code + ")" : "") +
+      ". Try recording again, or choose an MP4 or MOV file.");
+  }
+  function once(el, ev, ms) {
+    return new Promise((res, rej) => {
+      const done = (f) => (x) => { clearTimeout(tm); el.removeEventListener(ev, ok); el.removeEventListener("error", bad); f(x); };
+      const ok = done(res), bad = done(() => rej(videoError(el)));
+      const tm = setTimeout(() => { el.removeEventListener(ev, ok); el.removeEventListener("error", bad); rej(new Error("The video did not respond (" + ev + "). Try again, or choose a shorter clip.")); }, ms || 15000);
+      el.addEventListener(ev, ok, { once: true }); el.addEventListener("error", bad, { once: true });
+    });
+  }
+  async function seek(video, t) {
+    if (Math.abs(video.currentTime - t) < 1e-3 && video.readyState >= 2) return;
+    const p = once(video, "seeked"); video.currentTime = t; await p;
+  }
+  let lastVideo = null;
+  async function openVideo(file) {
+    if (lastVideo) {
+      if (current && current.video === lastVideo) current.video = null;   // its replay falls back to the skeleton alone
+      lastVideo.pause(); if (lastVideo.src.startsWith("blob:")) URL.revokeObjectURL(lastVideo.src); lastVideo.remove();
+    }
+    lastPose = null;
+    try {
+      return await openVideoAt(URL.createObjectURL(file));
+    } catch (e) {
+      // some pages may not play blob: addresses; the same bytes as a data: address (videos up to ~80 MB)
+      if (file.size > 80e6) throw e;
+      status("Opening the video another way…", 0.03);
+      const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(file); });
+      return openVideoAt(String(url).replace(/^data:(video\/quicktime|application\/octet-stream|);/, "data:video/mp4;"));
+    }
+  }
+  async function openVideoAt(url) {
+    if (lastVideo) lastVideo.remove();
+    const video = document.createElement("video");
+    video.muted = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.preload = "auto";
+    video.className = "offscreen";
+    document.body.appendChild(video);                                   // some phones only decode attached videos
+    lastVideo = video;
+    const meta = once(video, "loadedmetadata");
+    video.src = url;
+    video.load();
+    await meta;
+    try { await video.play(); } catch (e) { /* muted inline play is allowed; if not, seeking still works */ }
+    video.pause();
+    await seek(video, 0);
+    video.addEventListener("seeked", () => {                             // scrubbing a judged video redraws it
+      if (!playing && current && current.video === video) frameAt(current, Math.round(video.currentTime * FPS));
+    });
+    return video;
+  }
+
+  let lastFile = null, lastPeople = null;      // the latest video, and everyone found in it (first pass)
+  /** file: the video; at: optional {x, y, i}: the lifter tapped on the replay (frame pixels, frame index). */
+  let runId = 0;                                // a newer video (or tap) cancels the analysis in progress
+  async function analyseFile(file, at) {
+    if (live && live.running) stopLive();
+    const run = ++runId;
+    if (asking) { const a = asking; asking = null; a.resolve(0); }
+    stopReplay();
+    lastFile = file;
+    $("lift-pick").hidden = true;
+    $("tap-hint").hidden = true;
+    status("Opening the video and the pose models…", 0.02);
+    let video;
+    try {
+      [video] = await Promise.all([openVideo(file), loadModel(), judgesReady]);
+    } catch (e) { status(e.message || String(e), 0, true); return; }
+    if (!(video.duration > 0) || !Number.isFinite(video.duration)) {          // some recordings report no duration until read to the end
+      try { video.currentTime = 1e6; await once(video, "seeked", 8000); } catch (e) { /* keep what we have */ }
+    }
+    const dur = Math.min(Number.isFinite(video.duration) ? video.duration : 0, MAX_S);
+    if (!(dur > 1.5)) { status("This video is too short. Film from just before the rep starts until it ends.", 0, true); return; }
+    const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+    const W = Math.round(video.videoWidth * scale), H = Math.round(video.videoHeight * scale);
+    const work = document.createElement("canvas"); work.width = W; work.height = H;
+    const ctx = work.getContext("2d", { willReadFrequently: true });
+    const view = $("view"), vctx = view.getContext("2d");
+    view.width = W; view.height = H;
+    const n = Math.floor(dur * FPS);
+    const t0 = performance.now();
+
+    // two passes: everyone five times a second (who is the lifter), then the lifter's joints in every frame
+    const P = PoseCore.create(tf, model, FPS);
+    const cached = lastPeople && lastPeople.file === file && lastPeople.n === n ? lastPeople.people : null;
+    const n1 = cached ? 0 : Math.ceil(n / 3);
+    const readFrame = async (i) => {
+      if (run !== runId) throw new Error("cancelled");
+      await seek(video, i / FPS); ctx.drawImage(video, 0, 0, W, H); return tf.browser.fromPixels(work);
+    };
+    let done = 0;
+    const askLifter = async ({ i, boxes }) => {               // several people look like the lifter: the lifter says who
+      const frame = await readFrame(i); frame.dispose();
+      window.__askFrame = i;                                          // for testing
+      return askWho(work, boxes);
+    };
+    let res;
+    try {
+    res = await P.analyse({ n, W, H, readFrame, lift: liftChoice, at, people: cached, askLifter, onProgress: async (stage, i, n_, info) => {
+      done++;
+      const eta = done > 5 ? ` · about ${Math.ceil((performance.now() - t0) / done * (n1 + n - done) / 1000)} s left` : "";
+      if (stage === "people") {
+        if (done % 3 !== 1) return;
+        vctx.drawImage(work, 0, 0); vctx.strokeStyle = "rgba(247,246,239,.8)"; vctx.lineWidth = 2;
+        for (const p of info.people) vctx.strokeRect(p.box[0], p.box[1], p.box[2] - p.box[0], p.box[3] - p.box[1]);
+        status("Finding the lifter" + eta, 0.03 + 0.9 * done / (n1 + n));
+      } else if (i % 3 === 0 || i === n - 1) {
+        vctx.drawImage(work, 0, 0); drawSkeleton(vctx, info.kp.map((p) => [p[0], p[1]]), info.kp.map((p) => p[2]), 1, "rgba(247,246,239,.9)");
+        shownIndex = i;
+        status(`Reading the lifter's joints: frame ${i + 1} of ${n}` + eta, 0.03 + 0.9 * done / (n1 + n));
+      }
+    } });
+    } catch (e) { if (e.message === "cancelled") return; throw e; }
+    lastPeople = { file, n, people: res.people };
+    window.__lastPeople = { frames: res.people };                    // for testing
+    const pose = { t: res.t, kps: res.kps, conf: res.conf, W, H, scale, boxes: res.boxes, swaps: res.swaps, source: "movenet" };
+    lastPose = { pose, video };
+    judgeAndShow(pose, liftChoice, video);
+  }
+
+  // ------------------------------------------------------------------ judging
+  const PCT = (p) => Math.round(p * 100) + "%";
+  /** Signals, lift and the rep's segment (cheap); referee() then runs the three judges. */
+  function locate(pose, lift) {
+    const kps = pose.source === "movenet" && judges.cal ? J.adapt_keypoints(pose.kps, pose.conf, judges.cal, null) : pose.kps;
+    const sig = J.make_signals(pose.t, kps, pose.conf);
+    if (!Number.isFinite(sig.L)) return { error: "No person was found clearly enough. Film the whole body, a little closer." };
+    let auto = null;
+    if (lift === "auto") {
+      auto = J.classify_lift(sig);
+      lift = auto[0];
+      if (!J.LIFTS.includes(lift)) return { error: "Which lift is this? Choose it above.", needLift: true, sig };
+    }
+    const seg = J.find_lift(sig, lift);
+    if (!seg) return { error: `No complete ${lift} was found in this video. Film the whole rep, start to finish.`, needLift: lift !== "auto", sig, lift };
+    return { sig, lift, auto, seg };
+  }
+  function judge(pose, lift) { const l = locate(pose, lift); return l.error ? l : referee(l); }
+  function referee({ sig, lift, auto, seg }) {
+    const f = J.compute(sig, lift, seg), X = J.sequence(sig, lift, seg);
+    const rules = J.ruleBook(judges.rules, f), cnn = J.cnn(judges.cnn, X, lift), tfr = J.transformer(judges.transformer, X, lift);
+    const panel = J.panel(rules, cnn, tfr);
+    return { sig, lift, auto, seg, f, rules, cnn, tf: tfr, panel };
+  }
+  function judgeAndShow(pose, lift, video) {
+    status("The referees are judging…", 0.95);
+    setTimeout(() => {
+      let r;
+      try { r = judge(pose, lift); } catch (e) { status("Something went wrong while judging: " + (e.message || e), 0.95, true); return; }
+      $("tap-hint").hidden = false;
+      if (r.error) {
+        status(r.error, 1, true);
+        if (r.needLift) offerLifts(pose, video);
+        return;
+      }
+      current = Object.assign(r, { pose, video, example: false });
+      window.__lastJudged = current;                               // for testing
+      $("status").hidden = true;
+      $("h-board").textContent = "Your " + r.lift + (r.auto ? " · recognised automatically, tap the right lift above if not" : "");
+      show(current);
+    }, 30);
+  }
+  function offerLifts(pose, video) {
+    const box = $("lift-pick"); box.replaceChildren(); box.hidden = false;
+    for (const l of J.LIFTS) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "icon"; b.style.width = "auto"; b.style.padding = "0 14px";
+      b.textContent = l.toUpperCase(); b.addEventListener("click", () => { box.hidden = true; judgeAndShow(pose, l, video); });
+      box.appendChild(b);
+    }
+  }
+
+  // ------------------------------------------------------------------ results
+  const CARD_NAME = { red: "Red card", blue: "Blue card", yellow: "Yellow card" };
+  function setLight(i, no, p, card) {
+    $("lamp-" + i).className = "lamp " + (no ? "red" : "white");
+    $("jp-" + i).textContent = "no lift " + PCT(p);
+    const c = $("chip-" + i);
+    c.className = "chip " + (no && card && CARD_NAME[card] ? card : "none");
+    c.textContent = no && card && CARD_NAME[card] ? card : "card";
+  }
+  function fmt(v, d, unit) { return Number.isFinite(v) ? v.toFixed(d) + (unit || "") : "not seen"; }
+  function ruleValue(feature, v) {
+    if (!Number.isFinite(v)) return "nothing";
+    if (/angle|_deg|tilt/.test(feature)) return v.toFixed(0) + "°";
+    if (/_s$/.test(feature)) return v.toFixed(2) + " s";
+    if (/frac/.test(feature)) return (v * 100).toFixed(0) + "% of the way down";
+    const d = Math.abs(v) < 0.2 ? 3 : 2;
+    if (feature === "amplitude") return v.toFixed(d) + " torso lengths of bar travel";
+    return v.toFixed(d) + " torso lengths";
+  }
+  function measurements(lift, f) {
+    const tl = (v) => (Number.isFinite(v) ? (v >= 0 ? "hip " + v.toFixed(2) + " below knee" : "hip " + (-v).toFixed(2) + " above knee") : "not seen");
+    if (lift === "squat") return [
+      ["Depth at the bottom", "hip crease vs knee, in torso lengths", tl(f.depth_margin)],
+      ["Knee angle at the bottom", "smaller = deeper", fmt(f.knee_angle_bottom, 0, "°")],
+      ["Knee angle at the finish", "180° = locked out", fmt(f.knee_angle_end, 0, "°")],
+      ["Bar sinking on the way up", "downward movement, torso lengths", fmt(f.ascent_redip, 2)],
+      ["Descent · ascent", "seconds", fmt(f.descent_s, 1, " s") + " · " + fmt(f.ascent_s, 1, " s")]];
+    if (lift === "bench") return [
+      ["Pause on the chest", "bar still at the bottom", fmt(f.pause_s, 2, " s")],
+      ["Bar sinking during the press", "downward movement, torso lengths", fmt(f.press_redip, 2)],
+      ["Elbow angle at the finish", "180° = arms locked", fmt(f.elbow_angle_end, 0, "°")],
+      ["Hands level at the finish", "difference, torso lengths", fmt(f.wrist_asym_end, 2)],
+      ["Camera view", "elbow depth needs a side view", f.side_view ? "side" : "front / other"]];
+    return [
+      ["Knee angle at lockout", "180° = straight", fmt(f.knee_angle_top, 0, "°")],
+      ["Hip angle at lockout", "180° = standing tall", fmt(f.hip_angle_top, 0, "°")],
+      ["Hitching", "knee re-bending during the pull", f.pull_seen ? fmt(f.hitch_deg, 0, "°") : "pull not seen"],
+      ["Hold at the top", "before lowering", fmt(f.top_hold_s, 1, " s")],
+      ["Bar lowered after the hold", "share of the way back down", fmt(f.lowered_frac * 100, 0, "%")]];
+  }
+  function show(r) { showLights(r); setupReplay(r); }
+  /** The lights, verdict, reason, measurements and bar trace (not the replay canvas). */
+  function showLights(r) {
+    setLight(0, r.rules.no, r.rules.p_no, r.rules.card);
+    setLight(1, r.cnn.no, r.cnn.p_no, null);
+    setLight(2, r.tf.no, r.tf.p_no, r.tf.card);
+    const v = $("verdict");
+    v.textContent = r.panel.no ? "No lift" : "Good lift";
+    v.className = r.panel.no ? "no" : "";
+    $("score").textContent = (3 - r.panel.red) + " white · " + r.panel.red + " red";
+    let why;
+    if (r.panel.no) {
+      why = (CARD_NAME[r.panel.card] || "No lift") + ".";
+      const q = r.rules.top;
+      if (q && q.w >= 0.05) why += " The rule book's most suspicious measurement: " + q.name + ", " + ruleValue(q.feature, q.value) +
+        " (it " + (q.dir === "min" ? "wants at least " : "allows up to ") + ruleValue(q.feature, q.thr) + ").";
+    } else {
+      why = r.panel.red ? "One referee saw a fault (" + ["rules", "CNN", "transformer"][r.panel.lights.indexOf(true)] + "), the other two did not." : "All three referees gave a white light.";
+    }
+    $("reason").textContent = why;
+    const ref = $("ref");
+    if (r.example && r.refLights) {
+      ref.hidden = false; ref.replaceChildren();
+      const s = document.createElement("span"); s.textContent = "The real referees:"; ref.appendChild(s);
+      for (const l of r.refLights) { const d = document.createElement("i"); d.className = "mini " + l; d.title = l; ref.appendChild(d); }
+      const s2 = document.createElement("span"); s2.textContent = r.refText; ref.appendChild(s2);
+    } else ref.hidden = true;
+    const box = $("meas"); box.replaceChildren();
+    for (const [k, sub, val] of measurements(r.lift, r.f)) {
+      const a = document.createElement("div"); a.className = "k"; a.textContent = k;
+      const sm = document.createElement("small"); sm.textContent = sub; a.appendChild(sm);
+      const b = document.createElement("div"); b.className = "v"; b.textContent = val;
+      box.append(a, b);
+    }
+    drawTrace(r);
+  }
+
+  function drawTrace(r) {
+    const svg = $("trace"), y = J.bar_signal(r.sig, r.lift).map((v) => -v);   // bar height: up = higher
+    const fin = y.filter(Number.isFinite);
+    svg.replaceChildren();
+    if (fin.length < 2) return;
+    // x: the part of the video where the bar was seen (plus a margin), so the curve fills the width
+    let i0 = y.findIndex(Number.isFinite), i1 = y.length - 1; while (i1 > 0 && !Number.isFinite(y[i1])) i1--;
+    i0 = Math.max(0, Math.min(i0, r.seg.start) - 5); i1 = Math.min(y.length - 1, Math.max(i1, r.seg.end) + 5);
+    const lo = Math.min(...fin), hi = Math.max(...fin), X = (i) => ((i - i0) / Math.max(1, i1 - i0)) * 300, Y = (v) => 6 + (1 - (v - lo) / Math.max(1e-6, hi - lo)) * 42;
+    const ns = "http://www.w3.org/2000/svg";
+    const band = document.createElementNS(ns, "rect");
+    band.setAttribute("x", X(r.seg.start)); band.setAttribute("width", Math.max(1, X(r.seg.end) - X(r.seg.start)));
+    band.setAttribute("y", 0); band.setAttribute("height", 54); band.setAttribute("fill", "rgba(247,246,239,.08)");
+    svg.appendChild(band);
+    let d = "";
+    y.forEach((v, i) => { if (Number.isFinite(v)) d += (d && Number.isFinite(y[i - 1]) ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1); });
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", d); path.setAttribute("fill", "none"); path.setAttribute("stroke", "#98a19d"); path.setAttribute("stroke-width", "1.5");
+    path.setAttribute("vector-effect", "non-scaling-stroke"); svg.appendChild(path);
+    const key = document.createElementNS(ns, "line");
+    key.setAttribute("x1", X(r.seg.key)); key.setAttribute("x2", X(r.seg.key)); key.setAttribute("y1", 0); key.setAttribute("y2", 54);
+    key.setAttribute("stroke", "#e33a2c"); key.setAttribute("stroke-width", "1.5"); key.setAttribute("vector-effect", "non-scaling-stroke");
+    svg.appendChild(key);
+  }
+
+  // ------------------------------------------------------------------ replay
+  function drawSkeleton(c, kp, conf, s, color) {
+    c.lineWidth = Math.max(2, 3 * s); c.lineCap = "round"; c.strokeStyle = color;
+    for (const [a, b] of SKELETON) {
+      const p = kp[a], q = kp[b];
+      if (!p || !q || !Number.isFinite(p[0] + p[1] + q[0] + q[1])) continue;
+      if (conf && (conf[a] < 0.3 || conf[b] < 0.3)) continue;
+      c.beginPath(); c.moveTo(p[0] * s, p[1] * s); c.lineTo(q[0] * s, q[1] * s); c.stroke();
+    }
+    c.fillStyle = "#e33a2c";
+    for (let j = 5; j < 17; j++) {
+      const p = kp[j]; if (!p || !Number.isFinite(p[0] + p[1]) || (conf && conf[j] < 0.3)) continue;
+      c.beginPath(); c.arc(p[0] * s, p[1] * s, Math.max(2.5, 4 * s), 0, 7); c.fill();
+    }
+  }
+  function frameAt(r, i) {
+    const view = $("view"), c = view.getContext("2d");
+    i = Math.max(0, Math.min(r.sig.t.length - 1, i));
+    if (r.video && !r.example) {
+      c.drawImage(r.video, 0, 0, view.width, view.height);
+    } else {
+      c.fillStyle = "#101314"; c.fillRect(0, 0, view.width, view.height);
+      c.strokeStyle = "#2b3133"; c.lineWidth = 2; const fy = Math.round(view.height * 0.88);
+      c.beginPath(); c.moveTo(0, fy); c.lineTo(view.width, fy); c.stroke();
+    }
+    const inLift = i >= r.seg.start && i <= r.seg.end;
+    drawSkeleton(c, r.sig.kps[i], null, 1, inLift ? "rgba(247,246,239,.95)" : "rgba(152,161,157,.8)");
+    if (i === r.seg.key) {
+      c.fillStyle = "rgba(227,58,44,.9)"; c.font = "600 16px Barlow Condensed, sans-serif";
+      c.fillText(r.lift === "deadlift" ? "LOCKOUT" : "BOTTOM", 12, 24);
+    }
+    $("scrub").value = String(Math.round(1000 * i / Math.max(1, r.sig.t.length - 1)));
+    shownIndex = i;
+  }
+  function stopReplay() { playing = false; cancelAnimationFrame(raf); $("play").textContent = "PLAY"; if (current && current.video) current.video.pause(); }
+  function setupReplay(r) {
+    stopReplay();
+    const view = $("view");
+    if (r.example) { view.width = r.pose.W; view.height = r.pose.H; }
+    const first = Math.max(0, r.seg.start - FPS);
+    r.cursor = first;
+    if (r.video && !r.example) {
+      frameAt(r, Math.round(r.video.currentTime * FPS));
+      r.video.currentTime = r.sig.t[first];                       // the seeked handler draws the frame
+    } else frameAt(r, first);
+  }
+  function tick(r, last) {
+    if (!playing) return;
+    raf = requestAnimationFrame((now) => {
+      if (r.video && !r.example) {
+        const i = Math.round(r.video.currentTime * FPS);
+        frameAt(r, i);
+        if (r.video.ended || i >= r.sig.t.length - 1) { stopReplay(); return; }
+      } else {
+        if (now - last >= 1000 / FPS) { r.cursor++; frameAt(r, r.cursor); last = now; }
+        if (r.cursor >= Math.min(r.sig.t.length - 1, r.seg.end + FPS)) { stopReplay(); return; }
+      }
+      tick(r, last);
+    });
+  }
+  $("play").addEventListener("click", () => {
+    const r = current; if (!r) return;
+    if (playing) { stopReplay(); return; }
+    playing = true; $("play").textContent = "STOP";
+    if (r.video && !r.example) {
+      if (Math.round(r.video.currentTime * FPS) >= Math.min(r.sig.t.length - 1, r.seg.end + FPS)) r.video.currentTime = r.sig.t[Math.max(0, r.seg.start - FPS)];
+      r.video.play().catch(() => {});
+    } else if (r.cursor >= Math.min(r.sig.t.length - 1, r.seg.end + FPS)) r.cursor = Math.max(0, r.seg.start - FPS);
+    tick(r, performance.now());
+  });
+  $("scrub").addEventListener("input", () => {
+    const r = current; if (!r) return; stopReplay();
+    const i = Math.round(Number($("scrub").value) / 1000 * (r.sig.t.length - 1));
+    if (r.video && !r.example) r.video.currentTime = r.sig.t[i]; else { r.cursor = i; frameAt(r, i); }
+  });
+  $("key").addEventListener("click", () => {
+    const r = current; if (!r) return; stopReplay();
+    if (r.video && !r.example) r.video.currentTime = r.sig.t[r.seg.key]; else { r.cursor = r.seg.key; frameAt(r, r.seg.key); }
+  });
+
+  // ------------------------------------------------------------------ inputs
+  for (const id of ["rec", "pick"]) $(id).addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (file) analyseFile(file).catch((err) => status("Something went wrong: " + (err.message || err), 0, true));
+  });
+  // several people could be the lifter: draw them numbered, the viewer taps one (or its button)
+  let asking = null;                                  // {boxes, resolve} while the question is open
+  function askWho(frameCanvas, boxes) {
+    const v = $("view"), c = v.getContext("2d");
+    c.drawImage(frameCanvas, 0, 0, v.width, v.height);
+    const lw = Math.max(2, v.width / 240), fs = Math.round(Math.max(16, v.width / 22));
+    boxes.forEach((b, k) => {
+      c.strokeStyle = "#f1c232"; c.lineWidth = lw; c.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+      c.fillStyle = "#f1c232"; c.fillRect(b[0], b[1], fs * 1.3, fs * 1.3);
+      c.fillStyle = "#111"; c.font = `700 ${fs}px Barlow Condensed, sans-serif`; c.fillText(String(k + 1), b[0] + fs * 0.35, b[1] + fs * 1.05);
+    });
+    $("view").scrollIntoView({ behavior: "smooth", block: "center" });
+    return new Promise((resolve) => {
+      asking = { boxes, resolve };
+      window.__asking = { boxes };                                   // for testing
+      status("Who is lifting? Tap them in the picture.", undefined);
+      const box = $("lift-pick"); box.replaceChildren(); box.hidden = false;
+      boxes.forEach((_, k) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "icon"; b.style.width = "auto"; b.style.padding = "0 14px";
+        b.textContent = "LIFTER " + (k + 1); b.addEventListener("click", () => answer(k));
+        box.appendChild(b);
+      });
+    });
+  }
+  function answer(k) {
+    if (!asking) return;
+    const a = asking; asking = null;
+    $("lift-pick").hidden = true;
+    status("Reading the lifter's joints…", undefined);
+    a.resolve(k);
+  }
+  $("view").addEventListener("click", (e) => {
+    const v = $("view"), b = v.getBoundingClientRect();
+    const x = (e.clientX - b.left) / b.width * v.width, y = (e.clientY - b.top) / b.height * v.height;
+    if (live && live.running) { live.tracker.tap(x, y); return; }   // live: follow the person tapped
+    if (asking) {                                     // the smallest numbered box around the tap
+      let best = -1, area = Infinity;
+      asking.boxes.forEach((q, k) => { const a = (q[2] - q[0]) * (q[3] - q[1]); if (x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3] && a < area) { best = k; area = a; } });
+      if (best >= 0) answer(best);
+      return;
+    }
+    // after judging: tap the lifter on the replay to run the video again, following the person there
+    if (!lastFile || $("tap-hint").hidden) return;
+    analyseFile(lastFile, { x, y, i: shownIndex }).catch((err) => status("Something went wrong: " + (err.message || err), 0, true));
+  });
+
+  // ------------------------------------------------------------------ live judge (camera; needs a page allowed to use it)
+  let live = null;                     // {stream, video, tracker, buf, lastKeyT, reps, running}
+  // shown where the camera may be used (inside an app's frame it usually may not: Chrome tells us up front)
+  const camOk = !(document.featurePolicy && document.featurePolicy.allowsFeature && !document.featurePolicy.allowsFeature("camera"));
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && camOk) $("live-btn").hidden = false;
+  $("live-btn").addEventListener("click", () => { if (live && live.running) stopLive(); else startLive(); });
+  function stopLive() {
+    if (!live) return;
+    live.running = false;
+    for (const tr of live.stream ? live.stream.getTracks() : []) tr.stop();
+    if (live.video) live.video.remove();
+    $("live-btn").setAttribute("aria-pressed", "false");
+    $("live-btn").lastChild.textContent = "Live judge";
+    $("h-replay").textContent = "Replay";
+    if (current && current.live) setupReplay(current);
+    $("status").hidden = true;
+  }
+  async function startLive() {
+    runId++;                                                       // stops a video analysis in progress
+    if (asking) { const a = asking; asking = null; a.resolve(0); }
+    stopReplay();
+    $("lift-pick").hidden = true; $("tap-hint").hidden = true;
+    status("Starting the camera and the pose models…", 0.05);
+    let stream;
+    try {
+      [stream] = await Promise.all([navigator.mediaDevices.getUserMedia({ audio: false,
+        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } }), loadModel(), judgesReady]);
+    } catch (e) {
+      const blocked = e && (e.name === "NotAllowedError" || e.name === "SecurityError");
+      status(blocked ? "This page can't use the camera live here (blocked by the browser or the app showing it). Use Record to film a rep instead."
+        : "The camera could not start: " + (e.message || e), 0, true);
+      return;
+    }
+    const video = document.createElement("video");
+    video.muted = true; video.playsInline = true; video.setAttribute("playsinline", ""); video.className = "offscreen";
+    document.body.appendChild(video);
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) { /* autoplay of a muted camera stream is allowed */ }
+    if (!video.videoWidth) await once(video, "loadedmetadata").catch(() => {});
+    const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+    const W = Math.round(video.videoWidth * scale), H = Math.round(video.videoHeight * scale);
+    const work = document.createElement("canvas"); work.width = W; work.height = H;
+    const ctx = work.getContext("2d", { willReadFrequently: true });
+    const view = $("view"), vctx = view.getContext("2d");
+    view.width = W; view.height = H;
+    const P = PoseCore.create(tf, model, FPS);
+    live = { stream, video, tracker: P.liveTracker({ W, H, lift: liftChoice }), buf: [], lastKeyT: -Infinity, reps: [], running: true, W, H };
+    $("live-btn").setAttribute("aria-pressed", "true");
+    $("live-btn").lastChild.textContent = "Stop";
+    $("reps").replaceChildren(); $("reps").hidden = true;
+    $("h-board").textContent = "Live · do a rep, the referees judge it when you finish";
+    $("h-replay").textContent = "Live camera";
+    view.scrollIntoView({ behavior: "smooth", block: "center" });
+    const L = live, t0 = performance.now(), scaleT = window.__liveTimeScale || 1;   // test hook: slowed-down camera
+    let lastTry = 0, frames = 0;
+    while (L.running) {
+      ctx.drawImage(video, 0, 0, W, H);
+      const frame = tf.browser.fromPixels(work), tt = (performance.now() - t0) / 1000 * scaleT;
+      const r = await L.tracker.step(frame);
+      frame.dispose();
+      if (!L.running) break;
+      L.buf.push({ t: tt, kp: r.kp });
+      while (L.buf.length && L.buf[0].t < tt - MAX_S) L.buf.shift();
+      vctx.drawImage(work, 0, 0);
+      if (r.unsure && r.lifterBox) { vctx.strokeStyle = "rgba(241,194,50,.9)"; vctx.lineWidth = 2; vctx.strokeRect(r.lifterBox[0], r.lifterBox[1], r.lifterBox[2] - r.lifterBox[0], r.lifterBox[3] - r.lifterBox[1]); }
+      drawSkeleton(vctx, r.kp.map((p) => [p[0], p[1]]), r.kp.map((p) => p[2]), 1, "rgba(247,246,239,.95)");
+      const fsz = Math.round(Math.max(14, W / 28));
+      vctx.font = `600 ${fsz}px Barlow Condensed, sans-serif`; vctx.fillStyle = "rgba(14,16,17,.65)"; vctx.fillRect(8, 8, fsz * 6.2, fsz * 1.5);
+      vctx.fillStyle = r.unsure ? "#f1c232" : "#e33a2c"; vctx.fillText(r.unsure ? "TAP THE LIFTER" : "● LIVE", 8 + fsz * 0.4, 8 + fsz * 1.1);
+      frames++;
+      const fps = frames / ((performance.now() - t0) / 1000);
+      status(`Live · ${fps.toFixed(0)} frames a second` + (r.unsure ? " · not sure who is lifting: tap the lifter" : " · watching for a rep"), undefined);
+      if (tt - lastTry >= 0.5) { lastTry = tt; liveJudge(L); }
+      await new Promise((res) => setTimeout(res, 0));             // let the page breathe
+    }
+  }
+  /** Judge the last finished rep in the live buffer (once): resampled to 15 frames a second like a video. */
+  function liveJudge(L) {
+    const b = L.buf;
+    if (b.length < 20 || b[b.length - 1].t - b[0].t < 2) return;
+    const T0 = b[0].t, n = Math.floor((b[b.length - 1].t - T0) * FPS) + 1, t = [], kps = [], conf = [];
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      const ti = T0 + i / FPS;
+      while (j < b.length - 2 && b[j + 1].t < ti) j++;
+      const a = b[j], c = b[Math.min(j + 1, b.length - 1)], w = c.t > a.t ? Math.max(0, Math.min(1, (ti - a.t) / (c.t - a.t))) : 0;
+      t.push(i / FPS);
+      kps.push(a.kp.map((p, k) => [p[0] + (c.kp[k][0] - p[0]) * w, p[1] + (c.kp[k][1] - p[1]) * w]));
+      conf.push(a.kp.map((p, k) => Math.min(p[2], c.kp[k][2])));
+    }
+    const pose = { t, kps, conf, W: L.W, H: L.H, source: "movenet" };
+    let l, r;
+    try { l = locate(pose, liftChoice); } catch (e) { return; }
+    if (l.error || !l.seg.complete || l.seg.end > n - 1 - FPS) return;    // no finished rep yet (or still moving)
+    const keyT = T0 + t[l.seg.key];
+    if (keyT <= L.lastKeyT + 2.5) return;                                // judged already (reps are seconds apart)
+    L.lastKeyT = keyT;
+    try { r = referee(l); } catch (e) { return; }
+    current = Object.assign(r, { pose, video: null, example: false, live: true });
+    window.__lastJudged = current;                                       // for testing
+    $("h-board").textContent = `Live · rep ${L.reps.length + 1}: ${r.lift}` + (r.auto ? " (recognised automatically)" : "");
+    showLights(current);
+    L.reps.push(r.panel);
+    const chip = document.createElement("span"); chip.className = "rep";
+    chip.append(Object.assign(document.createElement("b"), { textContent: "#" + L.reps.length }));
+    for (const red of r.panel.lights) chip.append(Object.assign(document.createElement("i"), { className: red ? "red" : "white" }));
+    $("reps").append(chip); $("reps").hidden = false;
+    const cut = T0 + t[r.seg.end] + 1;                                   // forget the judged rep and its last second
+    while (L.buf.length && L.buf[0].t < cut) L.buf.shift();
+  }
+
+  // ------------------------------------------------------------------ the example lift (keypoints only), judged on load
+  (async function example() {
+    try {
+      const [ex] = await Promise.all([getJson("example.json"), judgesReady]);
+      const num = (v) => (v === null || v === undefined ? NaN : v);
+      const kps = ex.kps.map((row) => { const f = []; for (let j = 0; j < 17; j++) f.push([num(row[2 * j]), num(row[2 * j + 1])]); return f; });
+      const pose = { t: ex.t, kps, conf: ex.conf.map((row) => row.map((c) => (c === null ? 0 : c))), W: ex.W, H: ex.H };
+      const r = judge(pose, ex.lift);
+      if (r.error) throw new Error(r.error);
+      current = Object.assign(r, { pose, video: null, example: true, refLights: ex.ref_lights, refText: ex.ref_text });
+      $("h-board").textContent = "Example · " + ex.lift + (ex.meet ? ", " + ex.meet : "") + " · skeleton only";
+      show(current);
+    } catch (e) {
+      $("h-board").textContent = "Your lift";
+      $("verdict").textContent = "Ready"; $("reason").textContent = "Record a rep to see the three lights.";
+      console.warn("example not judged:", e);
+    }
+  })();
+  // fetch the pose model as soon as the lifter heads for the camera
+  for (const id of ["rec-btn", "pick-btn"]) $(id).addEventListener("pointerdown", () => { loadModel().catch(() => {}); }, { once: true });
+})();
+</script>
+
+</body>
+</html>

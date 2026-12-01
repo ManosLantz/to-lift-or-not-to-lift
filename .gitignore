@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.mp4
+*.webm
+*.pt
+*.onnx
+*.npz
+# data and results live outside the repository (see "Where files go" in the README)
+plj_shared/
+plj_data/
+# app: build output (the published copy is docs/), test data and node modules
+app/dist/
+app/test/*.json
+!app/test/movenet_cal.json
+app/test/clips/
+app/test/shots*/
+node_modules/
+CLAUDE.md
