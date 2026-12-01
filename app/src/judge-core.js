@@ -699,7 +699,16 @@
     }
     return { p: sigm(logit), cards };
   }
+  /** Phone judges (plj.app_export, phone settings): the arm channels (elbows, wrists, elbow angle) are zeroed for
+      the lifts in drop, as in their training. */
+  const ARM_CH = [4, 5, 6, 7, 8, 9, 10, 11, 27];
+  function dropArms(X, lift, drop, ch) {
+    if (!drop || !drop.includes(lift)) return X;
+    const set = new Set(ch || ARM_CH);
+    return X.map((r, i) => (set.has(i) ? r.map(() => 0) : r));
+  }
   function transformer(model, X, lift) {
+    X = dropArms(X, lift, model.cfg && model.cfg.drop_arms, null);
     const outs = model.nets.map((P) => transformerNet(model, P, X, lift));
     const p = outs.reduce((s, o) => s + o.p, 0) / outs.length;
     let cards = null;
@@ -734,6 +743,7 @@
     return e1 / (e0 + e1);
   }
   function cnn(model, X, lift) {
+    X = dropArms(X, lift, model.drop_arms, model.arm_channels);
     const nets = model.lifts[lift] || [];
     const ps = nets.map((n) => cnnNet(n, X));
     const p = ps.reduce((s, v) => s + v, 0) / Math.max(1, ps.length);

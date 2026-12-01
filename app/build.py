@@ -72,7 +72,8 @@ def main():
 
     # MoveNet Lightning (one person's joints; as accurate as Thunder for the judges, 3.6x faster, 4.6 MB)
     # and MultiPose Lightning (everyone: finds the lifter)
-    for model, sub in (("movenet-lightning", "single"), ("movenet-multipose", "multipose")):
+    # + BlazePose Full (squat depth from the side; loaded only when a squat is filmed from the side)
+    for model, sub in (("movenet-lightning", "single"), ("movenet-multipose", "multipose"), ("blazepose-full", "blazepose")):
         d = out / "movenet" / sub
         d.mkdir(parents=True)
         mj = json.loads((Path(a.movenet) / f"{model}.json").read_text(encoding="utf-8"))

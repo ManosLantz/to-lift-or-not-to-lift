@@ -37,6 +37,7 @@ for (const r of bc) {
   console.log(`  ${r.attempt_id.padEnd(16)} ${r.decision.padEnd(5)} cnn ${c.toFixed(2)} tf ${t.toFixed(2)} | mirrored: cnn ${cf.toFixed(2)} tf ${tff.toFixed(2)} | knee x at bottom ${r.X[16][32].toFixed(2)}`);
 }
 
+const dumped = [];
 (async () => {
   await tf.setBackend("wasm"); await tf.ready();
   const P = PoseCore.create(tf, { single: await load("movenet-lightning"), multi: await load("movenet-multipose") }, 15);
@@ -54,6 +55,7 @@ for (const r of bc) {
     const name = path.basename(clip).replace(/\.[^.]+$/, "");
     if (!seg) { console.log(`${name}: no squat found`); continue; }
     const X = J.sequence(sig, "squat", seg), [c0, t0] = p(X);
+    if (process.env.DUMP) dumped.push({ id: name, X: X.map((c) => c.map((v) => Math.round(v * 1e5) / 1e5)) });
     // which channel groups make the CNN say no: mirror x; swap groups for each broadcast clip's and average
     const mir = X.map((ch, i) => (xch(X).includes(i) ? ch.map((v) => -v) : ch));
     const groups = { "x offsets": xch(X), "y offsets": ych(X), bar: [X.length - 5], "knee angle": [X.length - 4], "hip angle": [X.length - 3],
@@ -74,4 +76,5 @@ for (const r of bc) {
     });
     console.log(`   outside the broadcast range: ${off.join("  ")}`);
   }
+  if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(dumped));
 })().catch((e) => { console.error(e); process.exit(1); });

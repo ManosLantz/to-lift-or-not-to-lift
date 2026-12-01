@@ -1,0 +1,18 @@
+{
+ "shoulder_width": 0.861,
+ "hip_width": 0.972,
+ "along": {
+  "l_shoulder": -0.024,
+  "r_shoulder": -0.024,
+  "l_elbow": 0.009,
+  "r_elbow": 0.009,
+  "l_wrist": 0.01,
+  "r_wrist": 0.01,
+  "l_hip": -0.052,
+  "r_hip": -0.052,
+  "l_knee": -0.023,
+  "r_knee": -0.023,
+  "l_ankle": -0.04,
+  "r_ankle": -0.04
+ }
+}

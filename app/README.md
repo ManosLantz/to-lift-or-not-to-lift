@@ -42,13 +42,24 @@ every input of the CNN (hips overlap, knees far forward, true joint angles; at h
 the chin instead of on a bar, elbow 5-54 vs 72-119 degrees): on 11 side-view phone squats (rishic3/DepthCheck,
 RanGlad12/ATG.AI) the CNN said no-lift on 9 and the rule book stayed at its floor (0.36) on all. The page
 shows how to film (a top view and the example lifter as the camera should see him), in live mode the same
-figure over the camera with one instruction at a time (whole body, distance, middle, not side-on), and
-after a video a camera check (side-on, cut off, small, hands at the chest in a squat).
+figure over the camera with one instruction at a time (whole body, distance, middle; squats: sideways for
+the depth check; bench and deadlift: not side-on; never from behind), and after a video a camera check
+(side-on, from behind, cut off, small, hands at the chin in a squat).
 
-Known limit, squat depth: the learned rule book gives its depth rule a reliability of about 0 (from the meet
-camera depth did not predict the referees' red cards), so a high squat is not flagged. MoveNet (Lightning
-and Thunder) also places the hip at the top back of the pelvis in deep side-view squats, so a geometric
-depth check from the side would need a pose model with joint-centre hips (e.g. BlazePose).
+Squat depth from the side. The learned rule book gives its depth rule a reliability of about 0 (from the
+meet camera depth did not predict the referees' red cards), so the three referees cannot flag a high squat.
+For a squat filmed from the side or about 45 degrees in front, the page runs BlazePose Full (MediaPipe's
+pose model in the TF.js conversion, 6.3 MB, loaded only then) on the frames around MoveNet's lowest hip, on
+a crop turned so the torso is upright as in MediaPipe's own pipeline (unturned, it misplaced the legs of a
+forward-leaning squatter). BlazePose's hips and knees are joint centres; MoveNet (Lightning and Thunder)
+puts the hip at the top back of the pelvis in a deep squat. IPF: the hip crease below the top of the knee,
+about the hip joint 0.07 thigh lengths below the knee joint: DEPTH ✓ from 0.12, ≈ between 0 and 0.12, ✗ at
+0 or above, which makes the lift a no-lift (red card) whatever the panel says. The replay draws the knee's
+height and the hip at the deepest frame (KEY jumps there). Straight-on and rear views are skipped: from
+the front the hip hides behind the thigh; from behind (recognised by the lifter's left joints on the
+picture's left), with the phone on the floor, BlazePose read a parallel squat as 15 % of a thigh high.
+In live mode the depth is measured from the rep's recording in the background and added to its chip.
+Not validated against judged phone squats yet (none with labels here).
 
 MoveNet's joints are corrected towards the YOLO-pose convention the judges learned from
 (`test/movenet_cal.json`, judge-core `adapt_keypoints`): shoulders pulled together (MoveNet's sit ~16 %
@@ -75,6 +86,9 @@ Lightning, the model the page uses, has its own fit: 0.067 after it, `test/moven
 | `test/eval_select.js` | does the first pass pick the lifter plj.lifter picked? |
 | `test/fit_calibration.js` | fits `movenet_cal.json` and reports features / judges before and after |
 | `test/e2e_live.js` | live mode with a fake camera (slowed clip + scaled clock) |
+| `test/hip_check.js`, `test/hip_viz.py` | Lightning vs Thunder hips and knees at squat bottoms on phone videos |
+| `test/cnn_probe.js` | which sequence channels push the CNN to no-lift on phone squats; `DUMP=` writes their sequences (`phone_squats.json`) |
+| `test/depth_check.js` | BlazePose depth at squat bottoms (the page's depth check, in Node) |
 
 ## Build
 

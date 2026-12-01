@@ -97,6 +97,7 @@ details li { margin: 3px 0; }
 .rep[aria-pressed="true"] { border-color: var(--ink); background: var(--line); }
 .rep i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .rep i.white { background: var(--white-light); } .rep i.red { background: var(--red-light); }
+.rep .dm { margin-left: 3px; font-size: 12px; }
 .guide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
 .guide figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .guide svg, .guide canvas { width: 100%; height: auto; display: block; background: #101314; border-radius: 8px; }
@@ -104,6 +105,10 @@ details li { margin: 3px 0; }
 .guide ol { grid-column: 1 / -1; margin: 2px 0 0; padding-left: 18px; color: var(--ink); font-size: 13px; }
 .guide li { margin: 2px 0; }
 .camcheck { margin: 0; font-size: 13px; color: var(--muted); }
+.depth { margin: 0; font-size: 14px; display: flex; gap: 10px; align-items: baseline; border-top: 1px solid var(--line); padding-top: 10px; }
+.depth b { font: 700 17px/1 var(--display); letter-spacing: .08em; white-space: nowrap; }
+.depth b.ok { color: var(--ok); } .depth b.bad { color: var(--red-light); } .depth b.mid { color: var(--card-yellow); } .depth b.off { color: var(--muted); }
+.offscreen { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 .camcheck.warn { color: #ffd27a; }
 @media (prefers-reduced-motion: reduce) { .lamp, .bar > i { transition: none; } }
 </style>
@@ -156,7 +161,7 @@ details li { margin: 3px 0; }
         <figcaption>What the phone sees: like the meet cameras the referees learned from. Whole body, head to feet ⅔ of the picture.</figcaption>
       </figure>
       <ol>
-        <li>Not from the side or from behind: the referees never saw those views, so their lights stop meaning much there.</li>
+        <li>Squat: from the side (or about 45°): the page measures your depth from there. Bench and deadlift: in front of you, a little to one side, like the meet cameras. Never from behind.</li>
         <li>Bar on your back (a broomstick works at home): the referees look at your arms too.</li>
         <li>One rep per video, from just before the descent until you stand up. Up to 40 s; the video stays on your phone.</li>
         <li>Others close by? The page may ask who is lifting: tap the lifter.</li>
@@ -180,6 +185,7 @@ details li { margin: 3px 0; }
     <div class="verdict"><b id="verdict">Judging…</b><small id="score">&nbsp;</small></div>
     <p class="reason" id="reason">&nbsp;</p>
     <p class="camcheck" id="camcheck" hidden></p>
+    <p class="depth" id="depth" hidden><b id="depth-word">DEPTH</b><span id="depth-text"></span></p>
     <div class="ref" id="ref" hidden></div>
     <div class="reps" id="reps" hidden aria-label="Reps judged live"></div>
   </section>
@@ -461,7 +467,8 @@ details li { margin: 3px 0; }
   }
   function judgeAndShow(pose, lift, src) {
     status("The referees are judging…", 0.95);
-    setTimeout(() => {
+    const run = runId;
+    setTimeout(async () => {
       let r;
       try { r = judge(pose, lift); } catch (e) { status("Something went wrong while judging: " + (e.message || e), 0.95, true); return; }
       $("tap-hint").hidden = false;
@@ -470,7 +477,16 @@ details li { margin: 3px 0; }
         if (r.needLift) offerLifts(pose, src);
         return;
       }
-      current = Object.assign(r, { pose, src, video: null, example: false });
+      r = Object.assign(r, { pose, src, video: null, example: false });
+      if (r.lift === "squat" && src) {                             // depth from the side (cached per video)
+        if (!pose.depth) {
+          status("Measuring the depth from the side…", 0.97);
+          try { pose.depth = await depthCheck(r, vid); } catch (e) { pose.depth = { error: String(e.message || e) }; }
+          if (run !== runId) return;
+        }
+        r.depth = pose.depth;
+      }
+      current = r;
       window.__lastJudged = current;                               // for testing
       $("status").hidden = true;
       $("h-board").textContent = "Your " + r.lift + (r.auto ? " · recognised automatically, tap the right lift above if not" : "");
@@ -532,12 +548,13 @@ details li { margin: 3px 0; }
     setLight(0, r.rules.no, r.rules.p_no, r.rules.card);
     setLight(1, r.cnn.no, r.cnn.p_no, null);
     setLight(2, r.tf.no, r.tf.p_no, r.tf.card);
-    const v = $("verdict");
-    v.textContent = r.panel.no ? "No lift" : "Good lift";
-    v.className = r.panel.no ? "no" : "";
-    $("score").textContent = (3 - r.panel.red) + " white · " + r.panel.red + " red";
+    const v = $("verdict"), shallow = r.lift === "squat" && depthFailed(r.depth), no = r.panel.no || shallow;
+    v.textContent = no ? "No lift" : "Good lift";
+    v.className = no ? "no" : "";
+    $("score").textContent = (3 - r.panel.red) + " white · " + r.panel.red + " red" + (shallow ? " · depth ✗" : "");
     let why;
-    if (r.panel.no) {
+    if (shallow) why = "Red card: not deep enough (the depth check below). The three referees cannot judge depth, they learned from the meet camera in front.";
+    else if (r.panel.no) {
       why = (CARD_NAME[r.panel.card] || "No lift") + ".";
       const q = r.rules.top;
       if (q && q.w >= 0.05) why += " The rule book's most suspicious measurement: " + q.name + ", " + ruleValue(q.feature, q.value) +
@@ -547,6 +564,7 @@ details li { margin: 3px 0; }
     }
     $("reason").textContent = why;
     showCameraCheck(r);
+    showDepth(r);
     const ref = $("ref");
     if (r.example && r.refLights) {
       ref.hidden = false; ref.replaceChildren();
@@ -631,12 +649,23 @@ details li { margin: 3px 0; }
     const kp = w > 0.01 ? A.map((p, j) => [p[0] + (B[j][0] - p[0]) * w, p[1] + (B[j][1] - p[1]) * w]) : A;
     const inLift = i >= r.seg.start && i <= r.seg.end;
     drawSkeleton(c, kp, null, s, inLift ? "rgba(247,246,239,.95)" : "rgba(152,161,157,.8)");
-    if (i === r.seg.key) {
+    const d = r.depth;
+    if (d && d.knee && i === d.i) {                              // the depth check: the hip against the knee's height
+      const kx = d.knee[0] * s, ky = d.knee[1] * s, hx = d.hip[0] * s, hy = d.hip[1] * s;
+      const col = d.margin >= DEPTH_OK ? "#8fd3a0" : d.margin <= DEPTH_HIGH ? "#e33a2c" : "#f1c232";
+      c.save(); c.setLineDash([8 * Math.max(1, s / 2), 6 * Math.max(1, s / 2)]); c.strokeStyle = "#f1c232"; c.lineWidth = Math.max(2, 2 * s);
+      c.beginPath(); c.moveTo(Math.min(kx, hx) - 50 * s, ky); c.lineTo(Math.max(kx, hx) + 50 * s, ky); c.stroke(); c.restore();
+      c.strokeStyle = col; c.lineWidth = Math.max(3, 4 * s); c.lineCap = "round";
+      c.beginPath(); c.moveTo(d.shoulder[0] * s, d.shoulder[1] * s); c.lineTo(hx, hy); c.lineTo(kx, ky); c.lineTo(d.ankle[0] * s, d.ankle[1] * s); c.stroke();
+      c.fillStyle = col; c.beginPath(); c.arc(hx, hy, Math.max(6, 8 * s), 0, 7); c.fill();
+    }
+    if (i === r.seg.key || (d && d.knee && i === d.i)) {
       const fs = Math.round(Math.max(16, view.width / 26));
       c.font = `600 ${fs}px Barlow Condensed, sans-serif`;
-      const label = r.lift === "deadlift" ? "LOCKOUT" : "BOTTOM";
+      const label = d && d.knee && i === d.i ? (d.margin >= DEPTH_OK ? "DEPTH ✓" : d.margin <= DEPTH_HIGH ? "DEPTH ✗" : "DEPTH ≈")
+        : r.lift === "deadlift" ? "LOCKOUT" : "BOTTOM";
       c.fillStyle = "rgba(14,16,17,.6)"; c.fillRect(8, 8, c.measureText(label).width + fs * 0.8, fs * 1.4);
-      c.fillStyle = "#e33a2c"; c.fillText(label, 8 + fs * 0.4, 8 + fs * 1.05);
+      c.fillStyle = /✓/.test(label) ? "#8fd3a0" : /≈/.test(label) ? "#f1c232" : "#e33a2c"; c.fillText(label, 8 + fs * 0.4, 8 + fs * 1.05);
     }
     $("scrub").value = String(Math.round(1000 * f / Math.max(1, n - 1)));
     shownIndex = i;
@@ -709,7 +738,8 @@ details li { margin: 3px 0; }
   });
   $("key").addEventListener("click", () => {
     const r = current; if (!r || (live && live.running)) return; stopReplay();
-    if (r.video) vid.currentTime = Math.max(0, vtime(r, r.seg.key)); else { r.cursor = r.seg.key; frameAt(r, r.seg.key); }
+    const k = r.depth && r.depth.knee ? r.depth.i : r.seg.key;          // a squat with a depth check: its deepest frame
+    if (r.video) vid.currentTime = Math.max(0, vtime(r, k)); else { r.cursor = k; frameAt(r, k); }
   });
   let resizeT = 0;                                   // the phone turned: redraw the overlay at its new size
   window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => {
@@ -785,7 +815,9 @@ details li { margin: 3px 0; }
     const hw = Math.hypot(kp[11][0] - kp[12][0], kp[11][1] - kp[12][1]) * (cal ? cal.hip_width : 0.99);
     const head = [0, 1, 2].filter(ok).map((j) => kp[j][1]), feet = [15, 16].filter(ok).map((j) => kp[j][1]);
     const top = head.length ? Math.min(...head) : NaN, bottom = feet.length ? Math.max(...feet) : NaN;
-    return { view: (sw / torso / VIEW.shoulder + hw / torso / VIEW.hip) / 2, upright: mh[1] - ms[1] > 0.8 * torso,
+    // facing: the person's left joints sit on the picture's right from the front, on its left from behind (~0 side-on)
+    const facing = ((kp[5][0] - kp[6][0]) + (kp[11][0] - kp[12][0])) / 2 / torso;
+    return { view: (sw / torso / VIEW.shoulder + hw / torso / VIEW.hip) / 2, facing, behind: facing < -0.2, upright: mh[1] - ms[1] > 0.8 * torso,
       height: (bottom - top) / H, cx: mh[0] / W, whole: head.length > 0 && feet.length === 2 && top > 0.03 * H && bottom < 0.97 * H };
   }
   /** One instruction for the lifter (short enough to read from the platform). */
@@ -795,7 +827,9 @@ details li { margin: 3px 0; }
     if (fr.height < 0.33) return { ok: false, msg: "MOVE THE PHONE CLOSER" };
     if (fr.height > 0.88) return { ok: false, msg: "MOVE THE PHONE BACK" };
     if (fr.cx < 0.28 || fr.cx > 0.72) return { ok: false, msg: "STAND IN THE MIDDLE" };
-    if (fr.view < 0.6) return { ok: false, msg: "TURN TOWARDS THE PHONE" };
+    if (fr.behind) return { ok: false, msg: liftChoice === "squat" ? "TURN SIDEWAYS (DEPTH CHECK)" : "TURN TO FACE THE PHONE" };
+    if (liftChoice === "squat") { if (fr.view >= 0.85) return { ok: false, msg: "TURN SIDEWAYS (DEPTH CHECK)" }; }
+    else if (liftChoice !== "auto" && fr.view < 0.6) return { ok: false, msg: "TURN TOWARDS THE PHONE" };
     return { ok: true, msg: "GOOD SPOT ✓" };
   }
   const median = (a) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : NaN; };
@@ -819,8 +853,12 @@ details li { margin: 3px 0; }
     let side = false;
     if (fr.length >= 3 && r.lift !== "bench") {
       const view = median(fr.map((f) => f.view)), height = median(fr.map((f) => f.height)), whole = fr.filter((f) => f.whole).length / fr.length;
-      side = view < 0.6;
-      if (side) notes.push("Filmed side-on: the referees learned from meet cameras in front of the lifter, so these lights are a guess. See How to film above.");
+      const behind = median(fr.map((f) => f.facing)) < -0.2;
+      side = view < 0.6 || behind;
+      if (behind) notes.push("Filmed from behind: the referees learned from meet cameras in front of the lifter, so these lights are a guess" +
+        (r.lift === "squat" ? ", and depth cannot be checked from there. Film from the side." : ". See How to film above."));
+      else if (side) notes.push(r.lift === "squat" ? "Filmed from the side: right for the depth check, but the three referees learned from meet cameras in front of the lifter, so their lights are only a guess here."
+        : "Filmed side-on: the referees learned from meet cameras in front of the lifter, so these lights are a guess. See How to film above.");
       if (whole < 0.5) notes.push("Your head or feet were out of the picture.");
       else if (height < 0.3) notes.push("You were small in the picture: move the phone closer.");
     }
@@ -878,6 +916,118 @@ details li { margin: 3px 0; }
     c.strokeStyle = "rgba(241,194,50,.8)"; c.setLineDash([5, 4]); c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(W * 0.1, H * 0.86 - H * 0.66); c.lineTo(W * 0.9, H * 0.86 - H * 0.66); c.moveTo(W * 0.1, H * 0.86); c.lineTo(W * 0.9, H * 0.86); c.stroke();
     c.setLineDash([]); c.fillStyle = "#f1c232"; c.font = "600 14px Barlow Condensed, sans-serif"; c.fillText("⅔ of the height", W * 0.62, H * 0.5);
+  }
+
+  // ------------------------------------------------------------------ squat depth from the side (BlazePose)
+  // The learned referees cannot judge depth: from the meet camera it never predicted the referees' red cards, so the
+  // rule book gave its depth rule a weight of ~0. From the side it can be measured. MoveNet puts the hip at the top
+  // back of the pelvis in a deep squat; BlazePose (MediaPipe, on a crop turned so the torso is upright, like its own
+  // pipeline) puts hips and knees at the joint centres. IPF: the hip crease below the top of the knee, i.e. the hip
+  // joint about 3 cm (0.07 thigh lengths) below the knee joint.
+  const DEPTH_OK = 0.12, DEPTH_HIGH = 0.0;                    // hip below the knee, thigh lengths
+  let blazeLoading = null;
+  function loadBlaze() {
+    if (!blazeLoading) blazeLoading = loadGraph("movenet/blazepose").then((m) => {
+      tf.tidy(() => { m.execute(tf.zeros([1, 256, 256, 3]), ["Identity_2:0"]); });
+      return m;
+    });
+    blazeLoading.catch(() => { blazeLoading = null; });
+    return blazeLoading;
+  }
+  /** BlazePose's 39 landmarks [x, y, z, visibility] (frame pixels) on the person whose MoveNet joints are kp. */
+  async function blazeFrame(bm, frame, kp, W, H) {
+    const ok = (j) => kp[j][2] > 0.2;
+    const mh = [(kp[11][0] + kp[12][0]) / 2, (kp[11][1] + kp[12][1]) / 2], ms = [(kp[5][0] + kp[6][0]) / 2, (kp[5][1] + kp[6][1]) / 2];
+    const th = Math.atan2(ms[0] - mh[0], -(ms[1] - mh[1])), torso = Math.hypot(ms[0] - mh[0], ms[1] - mh[1]);
+    let r = 0.6 * torso;
+    for (let j = 0; j < 17; j++) if (ok(j)) r = Math.max(r, Math.hypot(kp[j][0] - mh[0], kp[j][1] - mh[1]));
+    r += 0.25 * torso;
+    const sc = 2 * r * 1.25 / 256, c = Math.cos(th), s = Math.sin(th);
+    const A = [sc * c, -sc * s, mh[0] - 128 * sc * c + 128 * sc * s, sc * s, sc * c, mh[1] - 128 * sc * s - 128 * sc * c, 0, 0];
+    const input = tf.tidy(() => tf.image.transform(frame.toFloat().div(255).expandDims(0), tf.tensor2d([A]), "bilinear", "constant", 0, [256, 256]));
+    const outs = bm.execute(input, ["Identity_2:0", "Identity_3:0"]);
+    const [ld, flag] = await Promise.all(outs.map((t) => t.data()));
+    input.dispose(); outs.forEach((t) => t.dispose());
+    const lm = [];
+    for (let i = 0; i < 33; i++) {
+      const u = ld[5 * i], v = ld[5 * i + 1];
+      lm.push([A[0] * u + A[1] * v + A[2], A[3] * u + A[4] * v + A[5], ld[5 * i + 2], 1 / (1 + Math.exp(-ld[5 * i + 3]))]);
+    }
+    return { lm, flag: flag[0] };
+  }
+  /** How the camera saw the lifter standing before and after the lift: {view, height, whole} (medians), or null. */
+  function viewOf(r) {
+    const P = r.pose, n = P.t.length, fr = [];
+    for (let i = Math.max(0, r.seg.start - 12); i <= Math.min(n - 1, r.seg.end + 12); i++) {
+      if (i >= r.seg.start && i <= r.seg.end) continue;
+      const f = framing(P.kps[i], P.conf[i], P.W, P.H);
+      if (f && (r.lift === "bench" || f.upright)) fr.push(f);
+    }
+    if (fr.length < 3) return null;
+    return { view: median(fr.map((f) => f.view)), behind: median(fr.map((f) => f.facing)) < -0.2,
+      height: median(fr.map((f) => f.height)), whole: fr.filter((f) => f.whole).length / fr.length };
+  }
+  /** Depth at the bottom of a squat from the video on element `video` (BlazePose on the frames around MoveNet's
+      lowest hip): {i, margin (hip below knee, thigh lengths), vis, hip, knee (pose pixels), leg} or {front} / {error}. */
+  async function depthCheck(r, video) {
+    const P = r.pose, n = P.t.length, v = viewOf(r);
+    if (v && v.behind) return { behind: true };                 // from behind (and low) heights mislead
+    if (v && v.view >= 0.85) return { front: true };            // the hip hides behind the thigh from the front
+    const mid = (i) => (P.conf[i][11] > 0.2 && P.conf[i][12] > 0.2 ? (P.kps[i][11][1] + P.kps[i][12][1]) / 2 : -Infinity);
+    let b = r.seg.key;
+    for (let i = r.seg.start; i <= r.seg.end; i++) if (mid(i) > mid(b)) b = i;
+    const bm = await loadBlaze();
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!(vw > 0)) return { error: "no video" };
+    const Wc = Math.round(Math.min(vw, 1280 * vw / Math.max(vw, vh))), Hc = Math.round(Wc * vh / vw), f = Wc / P.W;
+    const cv = document.createElement("canvas"); cv.width = Wc; cv.height = Hc;
+    const ctx = cv.getContext("2d", { willReadFrequently: tf.getBackend() === "cpu" });
+    let best = null;
+    for (let i = Math.max(0, b - 4); i <= Math.min(n - 1, b + 4); i++) {
+      const kp = P.kps[i].map((p, j) => [p[0] * f, p[1] * f, P.conf[i][j]]);
+      if (![5, 6, 11, 12].every((j) => kp[j][2] > 0.2 && Number.isFinite(kp[j][0] + kp[j][1]))) continue;
+      await seek(video, Math.max(0, vtime(r, i)));
+      ctx.drawImage(video, 0, 0, Wc, Hc);
+      const frame = tf.browser.fromPixels(cv);
+      let res;
+      try { res = await blazeFrame(bm, frame, kp, Wc, Hc); } finally { frame.dispose(); }
+      if (res.flag < 0.5) continue;
+      const vis = (a, c) => Math.min(res.lm[a][3], res.lm[c][3]);
+      const [h, k, an] = vis(23, 25) >= vis(24, 26) ? [23, 25, 27] : [24, 26, 28];      // the side facing the camera
+      const thigh = Math.hypot(res.lm[h][0] - res.lm[k][0], res.lm[h][1] - res.lm[k][1]);
+      if (!(thigh > 5)) continue;
+      const margin = (res.lm[h][1] - res.lm[k][1]) / thigh;
+      const P2 = (j) => [res.lm[j][0] / f, res.lm[j][1] / f];
+      if (!best || margin > best.margin) best = { i, margin, vis: vis(h, k), hip: P2(h), knee: P2(k), ankle: P2(an), shoulder: P2(h === 23 ? 11 : 12) };
+    }
+    return best || { error: "BlazePose did not find the hips and knees" };
+  }
+  /** The depth line for the board: {cls, word, text}. */
+  function depthLine(d) {
+    if (!d) return null;
+    if (d.front) return { cls: "off", word: "DEPTH", text: "Film from the side (or about 45°) to check it: from the front the hip hides behind the thigh." };
+    if (d.behind) return { cls: "off", word: "DEPTH", text: "Film from the side to check it: from behind the hip crease is out of sight." };
+    if (d.error) return { cls: "off", word: "DEPTH", text: "Could not be measured here (" + d.error + ")." };
+    const pct = Math.round(Math.abs(d.margin) * 100), hard = d.vis < 0.5 ? " The hip or knee was hard to see, so take it with a pinch of salt." : "";
+    if (d.margin >= DEPTH_OK) return { cls: "ok", word: "DEPTH ✓", text: `Hip below the knee at the bottom (by ${pct}% of a thigh length).` + hard };
+    if (d.margin > DEPTH_HIGH) return { cls: "mid", word: "DEPTH ≈", text: `About parallel: the hip is only ${pct}% of a thigh length below the knee, on the IPF line.` + hard };
+    return { cls: "bad", word: "DEPTH ✗", text: `Not deep enough: the hip stays ${pct}% of a thigh length above the knee. IPF: the hip crease must go below the top of the knee.` + hard };
+  }
+  const depthFailed = (d) => !!(d && Number.isFinite(d.margin) && d.margin <= DEPTH_HIGH);
+  function showDepth(r) {
+    const el = $("depth"), dl = r && r.lift === "squat" && !r.example ? depthLine(r.depth) : null;
+    el.hidden = !dl;
+    if (dl) { $("depth-word").textContent = dl.word; $("depth-word").className = dl.cls; $("depth-text").textContent = " " + dl.text; }
+  }
+  /** Load result r's video into the stage element (if not there yet), ready to seek. */
+  async function ensureVideo(r) {
+    if (!r.src) return false;
+    if (vid.src !== r.src || vid.srcObject) {
+      vid.srcObject = null;
+      const meta = once(vid, "loadedmetadata"); vid.src = r.src; vid.load(); await meta;
+    }
+    if (!Number.isFinite(vid.duration)) { try { vid.currentTime = 1e6; await once(vid, "seeked", 8000); } catch (e) { /* seek anyway */ } }
+    return true;
   }
 
   // ------------------------------------------------------------------ live judge (camera; needs a page allowed to use it)
@@ -953,12 +1103,45 @@ details li { margin: 3px 0; }
     const r = rp.result;
     r.src = rp.clip ? await rp.clip : null;
     if (run !== runId || live !== L) return;                     // something else took the stage meanwhile
+    if (r.lift === "squat" && r.src && !r.depth) {
+      status("Measuring the depth from the side…", 0.97);
+      try { if (await ensureVideo(r)) r.depth = await depthCheck(r, vid); } catch (e) { r.depth = { error: String(e.message || e) }; }
+      $("status").hidden = true;
+      if (run !== runId || live !== L) return;
+      markChip(rp);
+    }
     current = r;
     window.__lastJudged = r;                                     // for testing
     $("h-board").textContent = `Live · rep ${k + 1}: ${r.lift}` + (r.auto ? " (recognised automatically)" : "");
     $("h-replay").textContent = "Replay · rep " + (k + 1);
     document.querySelectorAll("#reps .rep").forEach((b, j) => b.setAttribute("aria-pressed", String(j === k)));
     show(r);
+  }
+
+  /** A live squat's depth, measured from its recording on a hidden video while the camera keeps going. */
+  async function liveDepth(L, rp, url) {
+    const r = rp.result;
+    if (!url || r.depth) return;
+    const ov = document.createElement("video");
+    ov.muted = true; ov.playsInline = true; ov.setAttribute("playsinline", ""); ov.className = "offscreen";
+    document.body.appendChild(ov);
+    try {
+      const meta = once(ov, "loadedmetadata"); ov.src = url; ov.load(); await meta;
+      if (!Number.isFinite(ov.duration)) { try { ov.currentTime = 1e6; await once(ov, "seeked", 8000); } catch (e) { /* seek anyway */ } }
+      r.depth = await depthCheck(r, ov);
+    } catch (e) { r.depth = { error: String(e.message || e) }; }
+    finally { ov.removeAttribute("src"); ov.load(); ov.remove(); }
+    markChip(rp);
+    if (current === r) showLights(r);
+    const dl = depthLine(r.depth);
+    if (L.running && dl && dl.cls !== "off" && L.reps[L.reps.length - 1] === rp) {
+      L.flash = Object.assign({}, L.flash, { depth: dl.word, shallow: depthFailed(r.depth), until: Math.max(L.flash ? L.flash.until : 0, performance.now() + 4000) });
+    }
+  }
+  function markChip(rp) {                                       // the rep chip gets the depth mark
+    const dl = depthLine(rp.result.depth);
+    if (!rp.chip || !dl || dl.cls === "off" || rp.chip.querySelector(".dm")) return;
+    rp.chip.append(Object.assign(document.createElement("span"), { className: "dm", textContent: dl.word.replace("DEPTH ", "") }));
   }
 
   function nextCameraFrame() {
@@ -1088,8 +1271,11 @@ details li { margin: 3px 0; }
         c.fillStyle = red ? "#e33a2c" : "#f7f6ef"; c.fill();
       });
       c.font = `700 ${tf_}px Barlow Condensed, sans-serif`; c.textAlign = "center";
-      c.fillStyle = fl.no ? "#ff8a7c" : "#f7f6ef";
-      c.fillText(`REP ${fl.n} · ${fl.no ? "NO LIFT" : "GOOD LIFT"}`, v.width / 2, cy + R + tf_ * 1.15);
+      const noLift = fl.no || fl.shallow;
+      c.fillStyle = noLift ? "#ff8a7c" : "#f7f6ef";
+      const t1 = `REP ${fl.n} · ${noLift ? "NO LIFT" : "GOOD LIFT"}` + (fl.depth ? ` · ${fl.depth}` : "");
+      const w1 = c.measureText(t1).width; if (w1 > v.width * 0.9) c.font = `700 ${Math.floor(tf_ * v.width * 0.9 / w1)}px Barlow Condensed, sans-serif`;
+      c.fillText(t1, v.width / 2, cy + R + tf_ * 1.15);
       c.textAlign = "start";
     }
   }
@@ -1143,6 +1329,8 @@ details li { margin: 3px 0; }
     for (const red of r.panel.lights) chip.append(Object.assign(document.createElement("i"), { className: red ? "red" : "white" }));
     chip.addEventListener("click", () => { showRep(L, k).catch(() => {}); });
     $("reps").append(chip); $("reps").hidden = false;
+    const rp = L.reps[k]; rp.chip = chip;
+    if (r.lift === "squat" && clip) clip.then((url) => liveDepth(L, rp, url)).catch(() => {});
     const cut = T0 + t[l.seg.end] + 1;                                   // forget the judged rep and its last second
     while (L.buf.length && L.buf[0].t < cut) L.buf.shift();
   }

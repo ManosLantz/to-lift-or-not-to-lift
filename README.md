@@ -11,7 +11,8 @@ good lift and, for a no-lift, predict the referee card (red / blue / yellow).
 choose a video). The page finds the lifter's skeleton (MoveNet, TensorFlow.js) and three referees
 trained on the competitions below (learned rule book, 1D CNN, pose transformer) each give a light; it
 shows the card and the measurements behind them, and replays the video with the skeleton drawn over the
-lifter. "Live judge" judges reps straight from the camera and keeps each rep's video for a replay.
+lifter. Squats filmed from the side also get a depth check (BlazePose: hip below the top of the knee).
+"Live judge" judges reps straight from the camera and keeps each rep's video for a replay.
 Everything runs on the phone, the video is not uploaded (the page downloads about 16 MB). Details:
 [`app/README.md`](app/README.md).
 
@@ -114,6 +115,6 @@ python -m pytest                  # unit tests (synthetic videos and stick-figur
 | `app/` | the phone page: the pipeline and judges in JavaScript, MoveNet lifter tracking, build and tests ([`app/README.md`](app/README.md)) |
 | `docs/` | the built page, served by GitHub Pages |
 
-Third-party models in `docs/`: MoveNet Lightning and MultiPose Lightning (Google, Apache 2.0) in the
+Third-party models in `docs/`: MoveNet Lightning, MultiPose Lightning and BlazePose Full (Google, Apache 2.0) in the
 TensorFlow.js conversions of [@vladmandic/human-models](https://github.com/vladmandic/human-models);
 TensorFlow.js (Apache 2.0) is loaded from jsDelivr.

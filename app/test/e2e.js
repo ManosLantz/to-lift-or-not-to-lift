@@ -40,6 +40,7 @@ const server = http.createServer((req, res) => {
     meas: Array.from(document.querySelectorAll("#meas div")).map((d) => d.textContent).join(" | "),
     status: document.getElementById("status").hidden ? null : document.getElementById("status-text").textContent,
     camera: document.getElementById("camcheck").hidden ? null : document.getElementById("camcheck").textContent,
+    depth: document.getElementById("depth").hidden ? null : document.getElementById("depth").textContent,
     tensors: window.tf ? tf.memory().numTensors : null,
   }));
   console.log(`example (${((Date.now() - t0) / 1000).toFixed(1)} s):`, JSON.stringify(await grab(), null, 1));
