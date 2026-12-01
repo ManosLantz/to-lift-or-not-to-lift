@@ -3,7 +3,23 @@
 A single web page: film one rep on the phone, and the page finds the skeleton (MoveNet, TensorFlow.js),
 runs the same pipeline as `plj` (signals, lift segment, features, 64-step sequence) and shows the three
 panel referees' lights: the learned rule book, the 1D CNN and the pose transformer, trained on all 2,447
-competition lifts. Everything runs in the page; the video never leaves the phone.
+competition lifts with the phone settings (`plj.app_export`; below). Everything runs in the page; the video
+never leaves the phone.
+
+Phone settings (1 Dec): the CNN and the transformer learn half of the squats and deadlifts re-seen from a random
+camera angle, and ignore the arms on the squat. The check in `8_app_export.bat` (trained without EPF 2025,
+balanced accuracy on it; `plj_shared/results/app/check.md`):
+
+| judge | meet settings | phone settings |
+|---|---|---|
+| CNN squat / bench / deadlift | 0.586 / 0.682 / 0.805 | 0.644 / 0.608 / 0.806 |
+| transformer squat / bench / deadlift | 0.670 / 0.661 / 0.803 | 0.560 / 0.583 / 0.784 |
+| side-view phone squats called no-lift: CNN / transformer | 80 % / 70 % | 20 % / 20 % |
+
+The bench CNN has the same settings in both columns and still moved by 0.07, so EPF differences under about
+0.1 are training noise (35-62 no-lifts per lift). The page uses the phone-settings judges, because on phone
+squats the meet ones are red most of the time; the report's judges keep the meet settings. Manos's two
+diagonal squats (both to depth): CNN 0.76 / 0.52 -> 0.40 / 0.29, transformer 0.34 / 0.53 -> 0.29 / 0.51.
 
 Two passes over the video, like `plj.pose` + `plj.lifter`:
 1. MoveNet MultiPose Lightning, 5 frames a second: everyone in the frame, tracked by box overlap and
@@ -118,8 +134,12 @@ node app/test/parity.js && node app/test/judge_parity.js ../plj_shared/results/a
 GitHub Pages, where "Live judge" can use the camera); without it the page body for a claude.ai artifact. 
 Checks on 1 Dec: judge parity with the
 trained judges 1e-6 (transformer), 3e-6 (CNN); the example (wc24_m93b_053, squat no-lift 2 red / 1 white,
-red card) is judged no-lift 2-1 with a red card; a held-out deadlift clip through the whole page (WebGL,
-headless Chromium) good 3-0 like the referees; live mode with a fake camera judged the clip's reps.
+red card) is judged no-lift 2-1 with a red card (with the phone-settings judges, 22:09 export: no-lift 2-1,
+yellow card; parity 1.3e-6 / 2.4e-6, float16 in the page < 1e-3); a held-out deadlift clip through the whole
+page (WebGL, headless Chromium) good 3-0 like the referees; live mode with a fake camera judged the clip's
+reps. Manos's five lifts (1 Dec, 720p copies of his 8K videos) with the phone judges: both squats good (3-0,
+2-1), both benches good 2-1 (rules: arm lockout), the deadlift good 2-1; a side-view phone squat
+(rclowangle1) good 2-1 with DEPTH ✓.
 Where the lifter is tracked well, the MoveNet correction brings the judges' probabilities closer to what
 they give on YOLO joints (mean |p - p_YOLO| 0.145 -> 0.096 over 9 clips).
 
