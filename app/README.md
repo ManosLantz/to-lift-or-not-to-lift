@@ -65,7 +65,7 @@ height and the hip at the deepest frame (KEY jumps there). Only side-on views ar
 the camera within about 25 degrees of the lifter's side; side-view phone squats measure 0.04-0.36, the meet
 camera 1.0): from a diagonal the near thigh points at the lens and the far hip hides, so the two legs
 disagree. Manos's own squats from about 50 degrees (view 0.75 and 0.77, 1 Dec) read 43 % and 33 % of a thigh
-above the knee while the frames show him at about parallel (the limit was 0.85 then; now 0.5).
+above the knee, though both were to depth (Manos): two false red cards (the limit was 0.85 then; now 0.5).
 From behind (recognised by the lifter's left joints on the picture's left), with the phone on the floor,
 BlazePose read a parallel squat as 15 % of a thigh high. In live mode the depth is measured from the rep's
 recording in the background and added to its chip. Not validated against judged side-on phone squats yet.
