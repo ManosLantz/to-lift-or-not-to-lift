@@ -919,11 +919,11 @@ details li { margin: 3px 0; }
   }
 
   // ------------------------------------------------------------------ squat depth from the side (BlazePose)
-  // The learned referees cannot judge depth: from the meet camera it never predicted the referees' red cards, so the
-  // rule book gave its depth rule a weight of ~0. From the side it can be measured. MoveNet puts the hip at the top
-  // back of the pelvis in a deep squat; BlazePose (MediaPipe, on a crop turned so the torso is upright, like its own
-  // pipeline) puts hips and knees at the joint centres. IPF: the hip crease below the top of the knee, i.e. the hip
-  // joint about 3 cm (0.07 thigh lengths) below the knee joint.
+  // The learned referees cannot judge depth: from the meet camera it hardly predicts the referees' red cards (AUC 0.63
+  // with YOLO joints, 0.58 with BlazePose; README), so the rule book gave its depth rule a weight of ~0. From the side
+  // it can be measured. MoveNet puts the hip at the top back of the pelvis in a deep squat; BlazePose (MediaPipe, on
+  // a crop turned so the torso is upright, like its own pipeline) puts hips and knees at the joint centres. IPF: the
+  // hip crease below the top of the knee, i.e. the hip joint about 3 cm (0.07 thigh lengths) below the knee joint.
   const DEPTH_OK = 0.12, DEPTH_HIGH = 0.0;                    // hip below the knee, thigh lengths
   let blazeLoading = null;
   function loadBlaze() {

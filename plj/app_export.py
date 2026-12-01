@@ -140,7 +140,7 @@ def check(d, X, lifts, y, cards, cfg, seeds, log, phone_x=None, out=None, epochs
     elif phone_x:
         log(f"check: {phone_x} not found - phone squats skipped")
     rows = []
-    for name, extra in (("meet", {"view": 0.0, "drop_arms": []}), ("phone", PHONE)):
+    for name, extra in (("meet", {**PHONE, "view": 0.0, "drop_arms": []}), ("phone", PHONE)):
         c = {**cfg, **extra}
         tcfg = {k: v for k, v in c.items() if k in TF.DEFAULT_CFG}
         res = {"settings": name}

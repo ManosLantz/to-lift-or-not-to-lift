@@ -46,8 +46,14 @@ figure over the camera with one instruction at a time (whole body, distance, mid
 the depth check; bench and deadlift: not side-on; never from behind), and after a video a camera check
 (side-on, from behind, cut off, small, hands at the chin in a squat).
 
-Squat depth from the side. The learned rule book gives its depth rule a reliability of about 0 (from the
-meet camera depth did not predict the referees' red cards), so the three referees cannot flag a high squat.
+Squat depth from the side. The learned rule book gives its depth rule a reliability of about 0, so the
+three referees cannot flag a high squat. From the meet camera depth is hardly visible, whatever the pose
+model: on 292 squats (73 with a depth red card; EPF 2025, Worlds 2024, Juniors 2025) the deepest
+hip-below-knee margin around the bottom separates depth red cards from good squats with AUC 0.63 with the
+pipeline's YOLO joints and 0.58 with BlazePose Full on the page's crop (difference +0.05, 95 % bootstrap CI
+-0.03 to +0.12; correlation of the two margins 0.65), and BlazePose puts 56 % of the good squats above the
+IPF line. The camera sees the lifter from the front at an angle, so the thighs point at the lens
+(`test/meet_depth_*`).
 For a squat filmed from the side or about 45 degrees in front, the page runs BlazePose Full (MediaPipe's
 pose model in the TF.js conversion, 6.3 MB, loaded only then) on the frames around MoveNet's lowest hip, on
 a crop turned so the torso is upright as in MediaPipe's own pipeline (unturned, it misplaced the legs of a
@@ -89,6 +95,7 @@ Lightning, the model the page uses, has its own fit: 0.067 after it, `test/moven
 | `test/hip_check.js`, `test/hip_viz.py` | Lightning vs Thunder hips and knees at squat bottoms on phone videos |
 | `test/cnn_probe.js` | which sequence channels push the CNN to no-lift on phone squats; `DUMP=` writes their sequences (`phone_squats.json`) |
 | `test/depth_check.js` | BlazePose depth at squat bottoms (the page's depth check, in Node) |
+| `test/meet_depth_jobs.py`, `meet_depth.js`, `meet_depth_eval.py`, `meet_depth_figure.py` | BlazePose vs the pipeline's YOLO depth on meet squats with and without a depth red card (jobs, BlazePose in Node, AUCs, figure) |
 
 ## Build
 
