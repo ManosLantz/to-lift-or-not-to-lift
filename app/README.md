@@ -54,18 +54,26 @@ pipeline's YOLO joints and 0.58 with BlazePose Full on the page's crop (differen
 -0.03 to +0.12; correlation of the two margins 0.65), and BlazePose puts 56 % of the good squats above the
 IPF line. The camera sees the lifter from the front at an angle, so the thighs point at the lens
 (`test/meet_depth_*`).
-For a squat filmed from the side or about 45 degrees in front, the page runs BlazePose Full (MediaPipe's
+For a squat filmed side-on, the page runs BlazePose Full (MediaPipe's
 pose model in the TF.js conversion, 6.3 MB, loaded only then) on the frames around MoveNet's lowest hip, on
 a crop turned so the torso is upright as in MediaPipe's own pipeline (unturned, it misplaced the legs of a
 forward-leaning squatter). BlazePose's hips and knees are joint centres; MoveNet (Lightning and Thunder)
 puts the hip at the top back of the pelvis in a deep squat. IPF: the hip crease below the top of the knee,
 about the hip joint 0.07 thigh lengths below the knee joint: DEPTH ✓ from 0.12, ≈ between 0 and 0.12, ✗ at
 0 or above, which makes the lift a no-lift (red card) whatever the panel says. The replay draws the knee's
-height and the hip at the deepest frame (KEY jumps there). Straight-on and rear views are skipped: from
-the front the hip hides behind the thigh; from behind (recognised by the lifter's left joints on the
-picture's left), with the phone on the floor, BlazePose read a parallel squat as 15 % of a thigh high.
-In live mode the depth is measured from the rep's recording in the background and added to its chip.
-Not validated against judged phone squats yet (none with labels here).
+height and the hip at the deepest frame (KEY jumps there). Only side-on views are measured (view < 0.5,
+the camera within about 25 degrees of the lifter's side; side-view phone squats measure 0.04-0.36, the meet
+camera 1.0): from a diagonal the near thigh points at the lens and the far hip hides, so the two legs
+disagree. Manos's own squats from about 50 degrees (view 0.75 and 0.77, 1 Dec) read 43 % and 33 % of a thigh
+above the knee while the frames show him at about parallel (the limit was 0.85 then; now 0.5).
+From behind (recognised by the lifter's left joints on the picture's left), with the phone on the floor,
+BlazePose read a parallel squat as 15 % of a thigh high. In live mode the depth is measured from the rep's
+recording in the background and added to its chip. Not validated against judged side-on phone squats yet.
+
+Video size: the page reads about 15 frames a second by seeking, and each seek decodes whole frames. 8K phone
+video (7680x4320 HEVC, 36-123 MB for 4-12 s, Manos's phone) is refused with a message to film at 1080p or 4K:
+phones run out of video memory on it (probably the "memory issue" Manos saw on upload, 1 Dec), and the pose
+model needs 640 pixels.
 
 MoveNet's joints are corrected towards the YOLO-pose convention the judges learned from
 (`test/movenet_cal.json`, judge-core `adapt_keypoints`): shoulders pulled together (MoveNet's sit ~16 %

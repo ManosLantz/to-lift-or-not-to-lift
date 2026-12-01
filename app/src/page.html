@@ -161,9 +161,9 @@ details li { margin: 3px 0; }
         <figcaption>What the phone sees: like the meet cameras the referees learned from. Whole body, head to feet ⅔ of the picture.</figcaption>
       </figure>
       <ol>
-        <li>Squat: from the side (or about 45°): the page measures your depth from there. Bench and deadlift: in front of you, a little to one side, like the meet cameras. Never from behind.</li>
+        <li>Squat: side-on, the phone square to your side: only from there does the page measure your depth (at an angle it reads wrong). Bench and deadlift: in front of you, a little to one side, like the meet cameras. Never from behind.</li>
         <li>Bar on your back (a broomstick works at home): the referees look at your arms too.</li>
-        <li>One rep per video, from just before the descent until you stand up. Up to 40 s; the video stays on your phone.</li>
+        <li>One rep per video, from just before the descent until you stand up. Up to 40 s; the video stays on your phone. Camera at 1080p (4K at most): 8K is too big for a browser.</li>
         <li>Others close by? The page may ask who is lifting: tap the lifter.</li>
       </ol>
     </div>
@@ -391,6 +391,15 @@ details li { margin: 3px 0; }
     }
     const dur = Math.min(Number.isFinite(video.duration) ? video.duration : 0, MAX_S);
     if (!(dur > 1.5)) { status("This video is too short. Film from just before the rep starts until it ends.", 0, true); return; }
+    // the page reads ~15 frames a second by seeking; each seek decodes full frames, and at 8K (33 MP) phones run out of
+    // video memory ("insufficient resources" / a crashed tab). The pose model needs 640 px: 1080p is plenty.
+    if (video.videoWidth * video.videoHeight > 3840 * 2160 * 1.05) {
+      const size = `${Math.max(video.videoWidth, video.videoHeight)}×${Math.min(video.videoWidth, video.videoHeight)}`;
+      releaseVideo(); showVideo(false);                       // frees the decoder's 8K frames
+      status(`This video is ${size} (8K): too big for a browser to read frame by frame, phones run out of memory. ` +
+        "Set the camera to 1080p (or 4K) and film again; the page only needs 640 pixels.", 0, true);
+      return;
+    }
     const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
     const W = Math.round(video.videoWidth * scale), H = Math.round(video.videoHeight * scale);
     const work = document.createElement("canvas"); work.width = W; work.height = H;
@@ -828,7 +837,7 @@ details li { margin: 3px 0; }
     if (fr.height > 0.88) return { ok: false, msg: "MOVE THE PHONE BACK" };
     if (fr.cx < 0.28 || fr.cx > 0.72) return { ok: false, msg: "STAND IN THE MIDDLE" };
     if (fr.behind) return { ok: false, msg: liftChoice === "squat" ? "TURN SIDEWAYS (DEPTH CHECK)" : "TURN TO FACE THE PHONE" };
-    if (liftChoice === "squat") { if (fr.view >= 0.85) return { ok: false, msg: "TURN SIDEWAYS (DEPTH CHECK)" }; }
+    if (liftChoice === "squat") { if (fr.view >= DEPTH_SIDE) return { ok: false, msg: "TURN SIDEWAYS (DEPTH CHECK)" }; }
     else if (liftChoice !== "auto" && fr.view < 0.6) return { ok: false, msg: "TURN TOWARDS THE PHONE" };
     return { ok: true, msg: "GOOD SPOT ✓" };
   }
@@ -854,7 +863,7 @@ details li { margin: 3px 0; }
     if (fr.length >= 3 && r.lift !== "bench") {
       const view = median(fr.map((f) => f.view)), height = median(fr.map((f) => f.height)), whole = fr.filter((f) => f.whole).length / fr.length;
       const behind = median(fr.map((f) => f.facing)) < -0.2;
-      side = view < 0.6 || behind;
+      side = view < DEPTH_SIDE || behind;
       if (behind) notes.push("Filmed from behind: the referees learned from meet cameras in front of the lifter, so these lights are a guess" +
         (r.lift === "squat" ? ", and depth cannot be checked from there. Film from the side." : ". See How to film above."));
       else if (side) notes.push(r.lift === "squat" ? "Filmed from the side: right for the depth check, but the three referees learned from meet cameras in front of the lifter, so their lights are only a guess here."
@@ -925,6 +934,11 @@ details li { margin: 3px 0; }
   // a crop turned so the torso is upright, like its own pipeline) puts hips and knees at the joint centres. IPF: the
   // hip crease below the top of the knee, i.e. the hip joint about 3 cm (0.07 thigh lengths) below the knee joint.
   const DEPTH_OK = 0.12, DEPTH_HIGH = 0.0;                    // hip below the knee, thigh lengths
+  // Only side-on (view < 0.5, the camera within ~25 deg of the lifter's side): from a diagonal the near thigh points
+  // at the lens and the far hip hides, so the two legs disagree. Manos's squats from ~50 deg (view 0.75, 0.77) read
+  // 43 % and 33 % of a thigh above the knee at about parallel; from the meet camera (~30 deg) BlazePose put 56 % of
+  // good squats above the line (app/README). Side-view phone squats measure 0.04-0.36.
+  const DEPTH_SIDE = 0.5;
   let blazeLoading = null;
   function loadBlaze() {
     if (!blazeLoading) blazeLoading = loadGraph("movenet/blazepose").then((m) => {
@@ -972,7 +986,7 @@ details li { margin: 3px 0; }
   async function depthCheck(r, video) {
     const P = r.pose, n = P.t.length, v = viewOf(r);
     if (v && v.behind) return { behind: true };                 // from behind (and low) heights mislead
-    if (v && v.view >= 0.85) return { front: true };            // the hip hides behind the thigh from the front
+    if (v && v.view >= DEPTH_SIDE) return { front: true, view: v.view };   // diagonal or front: see DEPTH_SIDE
     const mid = (i) => (P.conf[i][11] > 0.2 && P.conf[i][12] > 0.2 ? (P.kps[i][11][1] + P.kps[i][12][1]) / 2 : -Infinity);
     let b = r.seg.key;
     for (let i = r.seg.start; i <= r.seg.end; i++) if (mid(i) > mid(b)) b = i;
@@ -1005,7 +1019,7 @@ details li { margin: 3px 0; }
   /** The depth line for the board: {cls, word, text}. */
   function depthLine(d) {
     if (!d) return null;
-    if (d.front) return { cls: "off", word: "DEPTH", text: "Film from the side (or about 45°) to check it: from the front the hip hides behind the thigh." };
+    if (d.front) return { cls: "off", word: "DEPTH", text: "Not measured: film side-on to check it (phone square to your side). From in front or at an angle the hip hides and the thigh points at the phone, so depth reads wrong." };
     if (d.behind) return { cls: "off", word: "DEPTH", text: "Film from the side to check it: from behind the hip crease is out of sight." };
     if (d.error) return { cls: "off", word: "DEPTH", text: "Could not be measured here (" + d.error + ")." };
     const pct = Math.round(Math.abs(d.margin) * 100), hard = d.vis < 0.5 ? " The hip or knee was hard to see, so take it with a pinch of salt." : "";
