@@ -182,6 +182,12 @@
     }
     /** Is the choice close? (the runner-up scores at least `ratio` of the best) */
     const ambiguous = (ranked, ratio = 0.6) => ranked.length > 1 && ranked[1].score >= ratio * ranked[0].score;
+    /** Live: two different people in view now look like the lifter (not two pieces of one person's track). */
+    function ambiguousNow(ranked, k, every, ratio = 0.6) {
+      const last = (r) => r.tk.members[r.tk.members.length - 1];
+      const now = ranked.filter((r) => k - last(r).i <= 2 * every);
+      return now.length > 1 && now[1].score >= ratio * now[0].score && iou(last(now[0]).box, last(now[1]).box) < 0.4;
+    }
     /** Did Thunder read the same person as MultiPose? (mid-hip and mid-shoulder within 0.4 torso lengths) */
     function samePerson(kp, ref) {
       const ok = (k, j) => k[j][2] >= 0.3;
@@ -283,7 +289,7 @@
       if (chosen && k - chosen.i <= every && !samePerson(kp, chosen.kp) && prev && aim) kp = await poseFrame(frame, aim);
       prev = nextCrop(kp, H, W);
       k++;
-      return { kp, lifterBox: chosen ? chosen.box : null, people, unsure: !userChose && ambiguous(lastRank) };
+      return { kp, lifterBox: chosen ? chosen.box : null, people, unsure: !userChose && ambiguousNow(lastRank, k - 1, every) };
     }
     return { step, tap: (x, y) => { tapAt = { x, y, i: k - (k % every) }; prev = null; userChose = true; },
       reset: () => { k = 0; prev = null; looks = []; chosen = null; userChose = false; } };

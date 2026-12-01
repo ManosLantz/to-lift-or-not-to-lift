@@ -105,6 +105,14 @@ details li { margin: 3px 0; }
 .rep[aria-pressed="true"] { border-color: var(--ink); background: var(--line); }
 .rep i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .rep i.white { background: var(--white-light); } .rep i.red { background: var(--red-light); }
+.guide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
+.guide figure { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.guide svg, .guide canvas { width: 100%; height: auto; display: block; background: #101314; border-radius: 8px; }
+.guide figcaption { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.guide ol { grid-column: 1 / -1; margin: 2px 0 0; padding-left: 18px; color: var(--ink); font-size: 13px; }
+.guide li { margin: 2px 0; }
+.camcheck { margin: 0; font-size: 13px; color: var(--muted); }
+.camcheck.warn { color: #ffd27a; }
 @media (prefers-reduced-motion: reduce) { .lamp, .bar > i { transition: none; } }
 </style>
 
@@ -133,15 +141,35 @@ details li { margin: 3px 0; }
     </div>
     <input type="file" id="rec" accept="video/*" capture="environment">
     <input type="file" id="pick" accept="video/*">
-    <details style="margin-top:10px">
-      <summary>How to film for the referees</summary>
-      <ul>
-        <li>Whole body in frame, phone still, 3–5 m away. A front-diagonal view (about 45°) is closest to the meet footage the referees learned from.</li>
-        <li>One rep per video, from just before the descent (squat, bench) or the pull (deadlift) until the bar is racked or back on the floor.</li>
-        <li>Spotters or other people close by? The page may ask who is lifting: tap the lifter.</li>
-        <li>Up to 40 seconds. The video stays on your phone: the judging runs in this page.</li>
-      </ul>
-    </details>
+    <div class="guide" aria-label="How to film for the referees">
+      <figure>
+        <svg viewBox="0 0 160 120" role="img" aria-label="Seen from above: the phone 3 to 5 metres away, in front of the lifter and a little to one side">
+          <rect x="34" y="52" width="64" height="56" rx="3" fill="#1d2223" stroke="#2b3133"/>
+          <line x1="44" y1="80" x2="88" y2="80" stroke="#98a19d" stroke-width="3" stroke-linecap="round"/>
+          <rect x="38" y="72" width="6" height="16" rx="1.5" fill="#98a19d"/><rect x="88" y="72" width="6" height="16" rx="1.5" fill="#98a19d"/>
+          <circle cx="66" cy="80" r="8" fill="#eef0ea"/>
+          <path d="M66 70 L66 56" stroke="#eef0ea" stroke-width="2" marker-end="url(#gArrow)"/>
+          <path d="M66 80 L128 18" stroke="#e33a2c" stroke-width="1.6" stroke-dasharray="4 3"/>
+          <path d="M66 62 A18 18 0 0 1 78.7 67.3" fill="none" stroke="#f1c232" stroke-width="1.4"/>
+          <text x="84" y="76" fill="#f1c232" font-size="9" font-family="Barlow Condensed, sans-serif">20–45°</text>
+          <text x="102" y="58" fill="#eef0ea" font-size="9" font-family="Barlow Condensed, sans-serif">3–5 m</text>
+          <g transform="translate(128 18) rotate(45)"><rect x="-6" y="-10" width="12" height="20" rx="2.5" fill="#e33a2c"/><circle cx="0" cy="6" r="1.6" fill="#101314"/></g>
+          <text x="66" y="50" fill="#98a19d" font-size="8" font-family="Inter, sans-serif" text-anchor="middle">front</text>
+          <defs><marker id="gArrow" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="#eef0ea"/></marker></defs>
+        </svg>
+        <figcaption>From above: phone 3–5 m away, in front of you and a little to one side (20–45°), at hip height, held still.</figcaption>
+      </figure>
+      <figure>
+        <canvas id="guide-frame" width="320" height="240" aria-label="What the phone should see: the whole body, head to feet about two thirds of the picture"></canvas>
+        <figcaption>What the phone sees: like the meet cameras the referees learned from. Whole body, head to feet ⅔ of the picture.</figcaption>
+      </figure>
+      <ol>
+        <li>Not from the side or from behind: the referees never saw those views, so their lights stop meaning much there.</li>
+        <li>Bar on your back (a broomstick works at home): the referees look at your arms too.</li>
+        <li>One rep per video, from just before the descent until you stand up. Up to 40 s; the video stays on your phone.</li>
+        <li>Others close by? The page may ask who is lifting: tap the lifter.</li>
+      </ol>
+    </div>
   </section>
 
   <section class="status" id="status" hidden aria-live="polite">
@@ -159,6 +187,7 @@ details li { margin: 3px 0; }
     </div>
     <div class="verdict"><b id="verdict">Judging…</b><small id="score">&nbsp;</small></div>
     <p class="reason" id="reason">&nbsp;</p>
+    <p class="camcheck" id="camcheck" hidden></p>
     <div class="ref" id="ref" hidden></div>
     <div class="reps" id="reps" hidden aria-label="Reps judged live"></div>
   </section>
@@ -1140,6 +1169,12 @@ details li { margin: 3px 0; }
     }
     /** Is the choice close? (the runner-up scores at least `ratio` of the best) */
     const ambiguous = (ranked, ratio = 0.6) => ranked.length > 1 && ranked[1].score >= ratio * ranked[0].score;
+    /** Live: two different people in view now look like the lifter (not two pieces of one person's track). */
+    function ambiguousNow(ranked, k, every, ratio = 0.6) {
+      const last = (r) => r.tk.members[r.tk.members.length - 1];
+      const now = ranked.filter((r) => k - last(r).i <= 2 * every);
+      return now.length > 1 && now[1].score >= ratio * now[0].score && iou(last(now[0]).box, last(now[1]).box) < 0.4;
+    }
     /** Did Thunder read the same person as MultiPose? (mid-hip and mid-shoulder within 0.4 torso lengths) */
     function samePerson(kp, ref) {
       const ok = (k, j) => k[j][2] >= 0.3;
@@ -1241,7 +1276,7 @@ details li { margin: 3px 0; }
       if (chosen && k - chosen.i <= every && !samePerson(kp, chosen.kp) && prev && aim) kp = await poseFrame(frame, aim);
       prev = nextCrop(kp, H, W);
       k++;
-      return { kp, lifterBox: chosen ? chosen.box : null, people, unsure: !userChose && ambiguous(lastRank) };
+      return { kp, lifterBox: chosen ? chosen.box : null, people, unsure: !userChose && ambiguousNow(lastRank, k - 1, every) };
     }
     return { step, tap: (x, y) => { tapAt = { x, y, i: k - (k % every) }; prev = null; userChose = true; },
       reset: () => { k = 0; prev = null; looks = []; chosen = null; userChose = false; } };
@@ -1263,6 +1298,7 @@ details li { margin: 3px 0; }
   const J = window.JudgeCore;
   const $ = (id) => document.getElementById(id);
   const FPS = 15, MAX_S = 40, POSE = 256;
+  const STANDALONE = true;           // true on GitHub Pages (any web server); false inside the Claude app
   const SKELETON = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]];
   let liftChoice = "auto", judges = null, model = null, modelLoading = null, current = null, playing = false, raf = 0;
   let lastPose = null;                 // the latest analysed video: {pose, src}; a new lift choice re-judges it
@@ -1321,6 +1357,11 @@ details li { margin: 3px 0; }
       const sz = single.inputs[0].shape[1] > 0 ? single.inputs[0].shape[1] : 192;
       tf.tidy(() => { single.execute(tf.zeros([1, sz, sz, 3], "int32")); multi.execute(tf.zeros([1, POSE, POSE, 3], "int32")); });
       model = { single, multi, backend };
+      try {
+        const gl = backend === "webgl" && tf.backend().gpgpu && tf.backend().gpgpu.gl;
+        if (gl && gl.canvas) gl.canvas.addEventListener("webglcontextlost", () => status("The phone's graphics memory ran out " +
+          "(WebGL context lost). Close other tabs or apps, then reload this page.", 0, true));
+      } catch (e) { /* not available in this TensorFlow.js build */ }
       return model;
     })();
     modelLoading.catch(() => { modelLoading = null; });                      // allow a retry
@@ -1341,8 +1382,11 @@ details li { margin: 3px 0; }
   const vid = $("vid");
   function showVideo(on) { vid.hidden = !on; $("stage").classList.toggle("has-video", on); }
   function videoError(video) {
-    const code = video.error ? video.error.code : 0;
-    return new Error("This video could not be opened here" + (code ? " (media error " + code + ")" : "") +
+    const err = video.error, code = err ? err.code : 0, msg = err && err.message ? String(err.message).slice(0, 160) : "";
+    if (code === 4 || /DEMUXER|no supported|NOT_SUPPORTED|codec|hevc/i.test(msg))
+      return new Error("This browser can't play this video's format (often HEVC, the camera's \"high efficiency\" setting). " +
+        "Set the camera to H.264 (\"most compatible\"), or use Record." + (msg ? " [" + msg + "]" : ""));
+    return new Error("This video could not be opened here" + (code ? " (media error " + code + (msg ? ": " + msg : "") + ")" : "") +
       ". Try recording again, or choose an MP4 or MOV file.");
   }
   function once(el, ev, ms) {
@@ -1371,8 +1415,9 @@ details li { margin: 3px 0; }
       vidUrl = URL.createObjectURL(file);
       return await openVideoAt(vidUrl);
     } catch (e) {
-      // some pages may not play blob: addresses; the same bytes as a data: address (videos up to ~80 MB)
-      if (file.size > 80e6) throw e;
+      // inside the Claude app the page may not be allowed blob: addresses: the same bytes as a data: address. Only
+      // there and only for small videos: it holds the whole file in memory as text (a 60 MB video = 160 MB of text)
+      if (STANDALONE || file.size > 25e6) throw e;
       status("Opening the video another way…", 0.03);
       const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(file); });
       return openVideoAt(String(url).replace(/^data:(video\/quicktime|application\/octet-stream|);/, "data:video/mp4;"));
@@ -1578,6 +1623,7 @@ details li { margin: 3px 0; }
       why = r.panel.red ? "One referee saw a fault (" + ["rules", "CNN", "transformer"][r.panel.lights.indexOf(true)] + "), the other two did not." : "All three referees gave a white light.";
     }
     $("reason").textContent = why;
+    showCameraCheck(r);
     const ref = $("ref");
     if (r.example && r.refLights) {
       ref.hidden = false; ref.replaceChildren();
@@ -1800,6 +1846,117 @@ details li { margin: 3px 0; }
     analyseFile(lastFile, { x, y, i: shownIndex }).catch((err) => status("Something went wrong: " + (err.message || err), 0, true));
   });
 
+  // ------------------------------------------------------------------ camera guide: how the phone should see the lifter
+  // Targets from the meet footage the referees learned from (30 broadcast lifts, YOLO joints, lifter standing):
+  // shoulder width 0.59-0.72 and hip width 0.39-0.48 of the torso length (a camera in front, 20-35 degrees to one
+  // side; side-on gives ~0.2), head to feet 56-78 % of the picture's height, the lifter near the middle.
+  const VIEW = { shoulder: 0.63, hip: 0.45 };
+  /** How the camera sees a lifter in one frame (raw MoveNet joints): view 1 = like the meet cameras, < 0.6 side-on. */
+  function framing(kp, conf, W, H) {
+    const cal = judges && judges.cal, ok = (j) => conf[j] >= 0.3 && Number.isFinite(kp[j][0] + kp[j][1]);
+    if (!(ok(5) && ok(6) && ok(11) && ok(12))) return null;
+    const mid = (a, b) => [(kp[a][0] + kp[b][0]) / 2, (kp[a][1] + kp[b][1]) / 2];
+    const ms = mid(5, 6), mh = mid(11, 12), torso = Math.hypot(ms[0] - mh[0], ms[1] - mh[1]);
+    if (!(torso > 4)) return null;
+    const sw = Math.hypot(kp[5][0] - kp[6][0], kp[5][1] - kp[6][1]) * (cal ? cal.shoulder_width : 0.88);
+    const hw = Math.hypot(kp[11][0] - kp[12][0], kp[11][1] - kp[12][1]) * (cal ? cal.hip_width : 0.99);
+    const head = [0, 1, 2].filter(ok).map((j) => kp[j][1]), feet = [15, 16].filter(ok).map((j) => kp[j][1]);
+    const top = head.length ? Math.min(...head) : NaN, bottom = feet.length ? Math.max(...feet) : NaN;
+    return { view: (sw / torso / VIEW.shoulder + hw / torso / VIEW.hip) / 2, upright: mh[1] - ms[1] > 0.8 * torso,
+      height: (bottom - top) / H, cx: mh[0] / W, whole: head.length > 0 && feet.length === 2 && top > 0.03 * H && bottom < 0.97 * H };
+  }
+  /** One instruction for the lifter (short enough to read from the platform). */
+  function advise(fr) {
+    if (!fr) return { ok: false, msg: "STAND IN THE PICTURE" };
+    if (!fr.whole) return { ok: false, msg: "WHOLE BODY IN THE PICTURE" };
+    if (fr.height < 0.33) return { ok: false, msg: "MOVE THE PHONE CLOSER" };
+    if (fr.height > 0.88) return { ok: false, msg: "MOVE THE PHONE BACK" };
+    if (fr.cx < 0.28 || fr.cx > 0.72) return { ok: false, msg: "STAND IN THE MIDDLE" };
+    if (fr.view < 0.6) return { ok: false, msg: "TURN TOWARDS THE PHONE" };
+    return { ok: true, msg: "GOOD SPOT ✓" };
+  }
+  const median = (a) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : NaN; };
+  function elbowAngle(k, c) {                                     // degrees, the better-seen arm
+    let best = NaN, bc = -1;
+    for (const [s0, e, w] of [[5, 7, 9], [6, 8, 10]]) {
+      const cc = Math.min(c[s0], c[e], c[w]);
+      if (cc < 0.3 || cc <= bc) continue;
+      const a = [k[s0][0] - k[e][0], k[s0][1] - k[e][1]], b = [k[w][0] - k[e][0], k[w][1] - k[e][1]];
+      const d = Math.hypot(...a) * Math.hypot(...b);
+      if (d > 0) { best = Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / d))) * 180 / Math.PI; bc = cc; }
+    }
+    return best;
+  }
+  /** After judging a video: did the phone see the lift like the meet cameras? {warn, text} */
+  function cameraCheck(r) {
+    const P = r.pose, n = P.t.length, frames = [];
+    for (let i = Math.max(0, r.seg.start - 12); i <= Math.min(n - 1, r.seg.end + 12); i++) if (i < r.seg.start || i > r.seg.end) frames.push(i);
+    const fr = frames.map((i) => framing(P.kps[i], P.conf[i], P.W, P.H)).filter((f) => f && (r.lift === "bench" || f.upright));
+    const notes = [];
+    let side = false;
+    if (fr.length >= 3 && r.lift !== "bench") {
+      const view = median(fr.map((f) => f.view)), height = median(fr.map((f) => f.height)), whole = fr.filter((f) => f.whole).length / fr.length;
+      side = view < 0.6;
+      if (side) notes.push("Filmed side-on: the referees learned from meet cameras in front of the lifter, so these lights are a guess. See How to film above.");
+      if (whole < 0.5) notes.push("Your head or feet were out of the picture.");
+      else if (height < 0.3) notes.push("You were small in the picture: move the phone closer.");
+    }
+    if (r.lift === "squat" && !side) {        // the arms of a back squat: elbows 54-110 deg at the meet camera
+      const idx = Array.from({ length: r.seg.end - r.seg.start + 1 }, (_, k) => r.seg.start + k);
+      const el = median(idx.map((i) => elbowAngle(P.kps[i], P.conf[i])));
+      if (el < 45) notes.push("Hands up at your chin? The referees learned from barbell back squats (elbows 54-110 degrees at the meet camera) and look at the arms too: hold a bar or a broomstick on your back.");
+    }
+    return notes.length ? { warn: true, text: notes.join(" ") } : { warn: false, text: r.lift === "bench" ? "" : "Camera: like the meet cameras ✓" };
+  }
+  function showCameraCheck(r) {
+    const el = $("camcheck");
+    const c = r && !r.example && r.pose && r.pose.source === "movenet" ? cameraCheck(r) : null;
+    el.hidden = !(c && c.text);
+    if (c) { el.textContent = c.text; el.className = "camcheck" + (c.warn ? " warn" : ""); }
+  }
+
+  // the "human lookalike": the example meet lifter standing, as the meet camera saw him (feet at 0, nose at -1)
+  let ghost = null;
+  function makeGhost(kps, conf, i) {
+    const k = kps[i], ok = (j) => conf[i][j] > 0.2 && Number.isFinite(k[j][0] + k[j][1]);
+    if (![0, 5, 6, 9, 10, 11, 12, 15, 16].every(ok)) return null;
+    const ax = (k[15][0] + k[16][0]) / 2, ay = (k[15][1] + k[16][1]) / 2, h = ay - k[0][1];
+    return h > 10 ? k.map((p) => [(p[0] - ax) / h, (p[1] - ay) / h]) : null;
+  }
+  /** The ghost on canvas c: feet at (X, Y), head to feet h pixels; drawn solid off-screen, then laid on translucent. */
+  let ghostCanvas = null;
+  function drawGhost(c, X, Y, h, color, alpha) {
+    if (!ghost) return;
+    const W = c.canvas.width, H = c.canvas.height;
+    if (!ghostCanvas) ghostCanvas = document.createElement("canvas");
+    if (ghostCanvas.width !== W || ghostCanvas.height !== H) { ghostCanvas.width = W; ghostCanvas.height = H; }
+    const g = ghostCanvas.getContext("2d"), P = (j) => [X + ghost[j][0] * h, Y + ghost[j][1] * h];
+    g.clearRect(0, 0, W, H);
+    g.strokeStyle = color; g.fillStyle = color; g.lineCap = "round"; g.lineJoin = "round";
+    const limb = (a, b, w) => { const p = P(a), q = P(b); g.lineWidth = w * h; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); };
+    g.beginPath(); [5, 6, 12, 11].forEach((j, n) => { const p = P(j); if (n) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.closePath(); g.fill();
+    for (const [a, b] of [[5, 6], [11, 12], [5, 11], [6, 12]]) limb(a, b, 0.1);
+    for (const [a, b] of [[5, 7], [7, 9], [6, 8], [8, 10]]) limb(a, b, 0.06);
+    for (const [a, b] of [[11, 13], [13, 15], [12, 14], [14, 16]]) limb(a, b, 0.085);
+    const nose = P(0); g.beginPath(); g.arc(nose[0], nose[1] - 0.02 * h, 0.075 * h, 0, 7); g.fill();
+    // the bar on the back, through the hands, with plates
+    const w1 = P(9), w2 = P(10), dx = w2[0] - w1[0], dy = w2[1] - w1[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, ext = 0.22 * h;
+    const b1 = [w1[0] - ux * ext, w1[1] - uy * ext], b2 = [w2[0] + ux * ext, w2[1] + uy * ext];
+    g.lineWidth = 0.025 * h; g.beginPath(); g.moveTo(b1[0], b1[1]); g.lineTo(b2[0], b2[1]); g.stroke();
+    for (const b of [b1, b2]) { g.beginPath(); g.ellipse(b[0], b[1], 0.035 * h, 0.13 * h, Math.atan2(uy, ux), 0, 7); g.fill(); }
+    const a0 = c.globalAlpha; c.globalAlpha = alpha; c.drawImage(ghostCanvas, 0, 0); c.globalAlpha = a0;
+  }
+  function drawGuideFrame() {                                    // the "what the phone sees" picture in the How to film card
+    const cv = $("guide-frame"), c = cv.getContext("2d"), W = cv.width, H = cv.height;
+    c.fillStyle = "#101314"; c.fillRect(0, 0, W, H);
+    c.strokeStyle = "#2b3133"; c.lineWidth = 2; c.beginPath(); c.moveTo(0, H * 0.9); c.lineTo(W, H * 0.9); c.stroke();
+    if (!ghost) return;
+    drawGhost(c, W / 2, H * 0.86, H * 0.66, "#eef0ea", 0.85);
+    c.strokeStyle = "rgba(241,194,50,.8)"; c.setLineDash([5, 4]); c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(W * 0.1, H * 0.86 - H * 0.66); c.lineTo(W * 0.9, H * 0.86 - H * 0.66); c.moveTo(W * 0.1, H * 0.86); c.lineTo(W * 0.9, H * 0.86); c.stroke();
+    c.setLineDash([]); c.fillStyle = "#f1c232"; c.font = "600 14px Barlow Condensed, sans-serif"; c.fillText("⅔ of the height", W * 0.62, H * 0.5);
+  }
+
   // ------------------------------------------------------------------ live judge (camera; needs a page allowed to use it)
   // The camera plays in the stage's <video> by itself. The pose models read its frames as fast as they can (at most
   // LIVE_FPS a second) and only the skeleton overlay waits for them. Each judged rep keeps its own recording.
@@ -1948,6 +2105,7 @@ details li { margin: 3px 0; }
       L.buf.push({ t: tt, kp: r.kp });
       while (L.buf.length && L.buf[0].t < tt - MAX_S) L.buf.shift();
       L.view = r;
+      guideStep(L, r);
       drawLive(L);
       frames++;
       if (now - lastStatus > 1000) {
@@ -1958,10 +2116,22 @@ details li { margin: 3px 0; }
       if (tt - lastTry >= 0.5) { lastTry = tt; liveJudge(L); }
     }
   }
-  /** The overlay on the camera: the lifter's skeleton, a label, and the last rep's three lights for a few seconds. */
+  /** Where to stand, from the last second of standing frames: L.guide = {ok, msg, since} (shown until good for 3 s). */
+  function guideStep(L, r) {
+    const fr = framing(r.kp, r.kp.map((p) => p[2]), L.W, L.H), now = performance.now();
+    if (fr && !fr.upright) return;                                   // mid-rep: keep the last advice
+    L.adv = (L.adv || []).concat([advise(fr)]).slice(-12);
+    const counts = {}; for (const a of L.adv) counts[a.msg] = (counts[a.msg] || 0) + 1;
+    const msg = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0], ok = msg === "GOOD SPOT ✓";
+    if (!L.guide || L.guide.msg !== msg) L.guide = { ok, msg, since: now };
+  }
+  /** The overlay on the camera: where to stand (ghost + one instruction), the lifter's skeleton, a label, and the last
+      rep's three lights for a few seconds. */
   function drawLive(L) {
     const v = $("view"), c = v.getContext("2d"), s = v.width / L.W, r = L.view;
     c.clearRect(0, 0, v.width, v.height);
+    const gd = L.guide, showGuide = gd && !(gd.ok && performance.now() - gd.since > 3000) && !(L.flash && performance.now() < L.flash.until);
+    if (showGuide && !gd.ok) drawGhost(c, v.width / 2, v.height * 0.9, v.height * 0.62, "#eef0ea", 0.22);
     if (r) {
       if (r.unsure && r.lifterBox) {
         const b = r.lifterBox; c.strokeStyle = "rgba(241,194,50,.9)"; c.lineWidth = Math.max(2, 2 * s);
@@ -1973,6 +2143,16 @@ details li { margin: 3px 0; }
     c.font = `600 ${fs}px Barlow Condensed, sans-serif`;
     c.fillStyle = "rgba(14,16,17,.65)"; c.fillRect(8, 8, c.measureText(label).width + fs * 0.8, fs * 1.5);
     c.fillStyle = r && r.unsure ? "#f1c232" : "#e33a2c"; c.fillText(label, 8 + fs * 0.4, 8 + fs * 1.1);
+    if (showGuide) {                                              // one instruction, big enough to read from the platform
+      let fs2 = Math.round(Math.max(16, Math.min(v.width / 14, v.height / 13)));
+      c.font = `700 ${fs2}px Barlow Condensed, sans-serif`; c.textAlign = "center";
+      const w0 = c.measureText(gd.msg).width;
+      if (w0 > v.width * 0.88) { fs2 = Math.floor(fs2 * v.width * 0.88 / w0); c.font = `700 ${fs2}px Barlow Condensed, sans-serif`; }
+      const tw = c.measureText(gd.msg).width + fs2;
+      c.fillStyle = "rgba(14,16,17,.7)"; c.fillRect((v.width - tw) / 2, v.height - fs2 * 2.1, tw, fs2 * 1.6);
+      c.fillStyle = gd.ok ? "#8fd3a0" : "#f1c232"; c.fillText(gd.msg, v.width / 2, v.height - fs2 * 0.95);
+      c.textAlign = "start";
+    }
     const fl = L.flash;
     if (fl && performance.now() < fl.until) {                      // big enough to read from the platform
       const R = Math.round(Math.min(v.width * 0.07, v.height * 0.11)), gap = Math.round(R * 0.7), tf_ = Math.round(R * 0.95);
@@ -2054,6 +2234,8 @@ details li { margin: 3px 0; }
       const r = judge(pose, ex.lift);
       if (r.error) throw new Error(r.error);
       current = Object.assign(r, { pose, src: null, video: null, example: true, refLights: ex.ref_lights, refText: ex.ref_text });
+      for (let i = Math.max(0, r.seg.start - 8); i >= 0 && !ghost; i--) ghost = makeGhost(pose.kps, pose.conf, i);
+      drawGuideFrame();
       $("h-board").textContent = "Example · " + ex.lift + (ex.meet ? ", " + ex.meet : "") + " · skeleton only";
       show(current);
     } catch (e) {

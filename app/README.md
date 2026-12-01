@@ -35,6 +35,21 @@ second, and a rep is judged once it has ended for a second: its three lights sho
 every judged rep; the last 12 are kept), so after Stop, or a tap on a chip, the rep replays as video with
 the skeleton over it. Tap the picture to switch to another person.
 
+Camera guide. The referees only saw the meet cameras: for the standing lifter, shoulder width 0.59-0.72 and
+hip width 0.39-0.48 of the torso length (in front, 20-35 degrees to one side), head to feet 56-78 % of the
+picture's height (30 broadcast lifts, YOLO joints). Side-on phone squats are far outside that in almost
+every input of the CNN (hips overlap, knees far forward, true joint angles; at home also the arms: hands at
+the chin instead of on a bar, elbow 5-54 vs 72-119 degrees): on 11 side-view phone squats (rishic3/DepthCheck,
+RanGlad12/ATG.AI) the CNN said no-lift on 9 and the rule book stayed at its floor (0.36) on all. The page
+shows how to film (a top view and the example lifter as the camera should see him), in live mode the same
+figure over the camera with one instruction at a time (whole body, distance, middle, not side-on), and
+after a video a camera check (side-on, cut off, small, hands at the chest in a squat).
+
+Known limit, squat depth: the learned rule book gives its depth rule a reliability of about 0 (from the meet
+camera depth did not predict the referees' red cards), so a high squat is not flagged. MoveNet (Lightning
+and Thunder) also places the hip at the top back of the pelvis in deep side-view squats, so a geometric
+depth check from the side would need a pose model with joint-centre hips (e.g. BlazePose).
+
 MoveNet's joints are corrected towards the YOLO-pose convention the judges learned from
 (`test/movenet_cal.json`, judge-core `adapt_keypoints`): shoulders pulled together (MoveNet's sit ~16 %
 wider, which made the body unit too big), hips slightly, and each joint shifted along the body axis.

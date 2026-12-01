@@ -51,6 +51,8 @@ def main():
         code = (HERE / "src" / name).read_text(encoding="utf-8")
         assert "</script" not in code.lower() and mark in page
         page = page.replace(mark, code)
+    assert "/*STANDALONE_FLAG*/false" in page
+    page = page.replace("/*STANDALONE_FLAG*/false", "true" if a.standalone else "false")
     if a.standalone:   # the artifact host adds this skeleton itself; title, metas and font links go to <head>
         cut = page.index("<style>")
         page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
