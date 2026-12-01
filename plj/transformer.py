@@ -119,7 +119,12 @@ DEFAULT_CFG = {
     "mirror": 0.5, "warp": 0.5, "scale": 0.2, "jitter": 0.02,   # augmentation
     "label_smooth": 0.0, "pool": "mean", "hop_bias": True,
     "card_aux": 0.0,          # weight of the second output: which card (good / red / blue / yellow)
+    # phone app (plj.app_export): robustness to the phone's camera angle and to arms not on a bar. Off for the
+    # report's judges. view: share of squat / deadlift sequences re-seen from a random camera yaw (view_augment);
+    # drop_arms: lifts whose elbow and wrist channels (and the elbow angle) are zeroed in training and use.
+    "view": 0.0, "view_theta0": 30.0, "drop_arms": [],
 }
+ARM_CH = list(range(4, 12)) + [N_JOINT_CH + 3]   # elbows and wrists (x, y), the elbow angle
 CARD_IDS = {"good": 0, "red": 1, "blue": 2, "yellow": 3}
 
 
@@ -248,7 +253,69 @@ def build_model(c_in: int, n_feat: int, T: int, d: int = 48, heads: int = 4, lay
     return SkeletonTransformer()
 
 
-def _augment(xb, perm, gen, img=None, cfg: dict | None = None):
+def view_augment(xb, gen, p: float, theta0: float = 30.0, mask=None):
+    """Camera-angle augmentation of pose sequences xb (B, T, C), C as features.sequence. A left/right joint pair seen
+    from yaw theta0 has x_l = f sin + w cos, x_r = f sin - w cos (f: the forward offset they share, w: half their
+    lateral spread); seen from theta ~ U(0, 90 deg) the shared part scales by sin(theta) / sin(theta0) and the
+    opposite part by cos(theta) / cos(theta0), y unchanged: front views to side views, where the hips overlap and
+    the knees go forward. The knee, hip and elbow angles are recomputed from the new joints. A share p of the
+    sequences (mask: which may be re-seen, e.g. not a lying bench lifter) is changed. Returns a new tensor."""
+    import math
+
+    import torch
+
+    pick = torch.rand(xb.shape[0], generator=gen) < p
+    if mask is not None:
+        pick = pick & mask
+    if not bool(pick.any()):
+        return xb
+    xb = xb.clone()
+    x = xb[pick]
+    th = torch.rand(x.shape[0], generator=gen) * (math.pi / 2)
+    t0 = math.radians(theta0)
+    km = (torch.sin(th) / math.sin(t0))[:, None]
+    kd = (torch.cos(th) / math.cos(t0))[:, None]
+    for j in range(0, N_JOINT_CH, 4):                     # channels (l_x, l_y, r_x, r_y) of each pair
+        m, d = (x[:, :, j] + x[:, :, j + 2]) / 2, (x[:, :, j] - x[:, :, j + 2]) / 2
+        x[:, :, j], x[:, :, j + 2] = m * km + d * kd, m * km - d * kd
+    J = torch.stack([x[:, :, 0:N_JOINT_CH:2], x[:, :, 1:N_JOINT_CH:2]], dim=-1)   # (n, T, 12 joints, 2)
+
+    def side(a, b, c):                                     # mean of the left and right angle at b, degrees
+        out = 0
+        for o in (0, 1):
+            u, v = J[:, :, a + o] - J[:, :, b + o], J[:, :, c + o] - J[:, :, b + o]
+            cos = (u * v).sum(-1) / (u.norm(dim=-1) * v.norm(dim=-1)).clamp(min=1e-6)
+            out = out + torch.rad2deg(torch.acos(cos.clamp(-1, 1))) / 2
+        return out
+
+    x[:, :, N_JOINT_CH + 1] = side(6, 8, 10) / 180        # knee: hip, knee, ankle
+    x[:, :, N_JOINT_CH + 2] = side(0, 6, 8) / 180         # hip: shoulder, hip, knee
+    x[:, :, N_JOINT_CH + 3] = side(0, 2, 4) / 180         # elbow: shoulder, elbow, wrist
+    xb[pick] = x
+    return xb
+
+
+def drop_arms(xb, mask):
+    """Zero the arm channels (elbows, wrists, elbow angle) of the sequences in mask; xb (B, T, C). In place."""
+    if mask is not None and bool(mask.any()):
+        sub = xb[mask]
+        sub[:, :, ARM_CH] = 0
+        xb[mask] = sub
+    return xb
+
+
+def _lift_mask(lifts, names):
+    import torch
+
+    if isinstance(names, str):                             # read back from a tuning trials table: "['squat']"
+        names = names.replace("[", " ").replace("]", " ").replace("'", " ").replace('"', " ").replace(",", " ").split()
+    ids = [LIFT_IDS[n] for n in (names or []) if n in LIFT_IDS]
+    if lifts is None or not ids:
+        return None
+    return torch.isin(lifts.cpu(), torch.tensor(ids))
+
+
+def _augment(xb, perm, gen, img=None, cfg: dict | None = None, lifts=None):
     """xb (B, T, C) -> augmented copy: mirror, time warp, scale, jitter.
     img (B, T, 2, n_img): CNN features of the crops and of the mirrored crops; the image
     stream is mirrored and re-timed together with the pose. Returns (xb, img (B, T, n_img) or None)."""
@@ -276,9 +343,13 @@ def _augment(xb, perm, gen, img=None, cfg: dict | None = None):
         D = img.shape[-1]
         img = torch.gather(img, 1, lo[..., None].expand(-1, -1, D)) * (1 - w) + \
             torch.gather(img, 1, hi[..., None].expand(-1, -1, D)) * w
+    if float(cfg.get("view", 0.0)) > 0 and lifts is not None:      # phone app: a random camera angle
+        xb = view_augment(xb, gen, float(cfg["view"]), float(cfg.get("view_theta0", 30.0)),
+                          _lift_mask(lifts, ["squat", "deadlift"]))
     scale = 1.0 + (torch.rand(B, 1, 1, generator=gen) - 0.5) * float(cfg["scale"])   # +-10 % body size at 0.2
     xb[:, :, :N_JOINT_CH + 1] = xb[:, :, :N_JOINT_CH + 1] * scale
     xb[:, :, :N_JOINT_CH] += float(cfg["jitter"]) * torch.randn(B, T, N_JOINT_CH, generator=gen)
+    drop_arms(xb, _lift_mask(lifts, cfg.get("drop_arms")))
     return xb, img
 
 
@@ -311,9 +382,11 @@ def scores(X_tr: np.ndarray, lift_tr: np.ndarray, y_tr: np.ndarray, X_te: np.nda
         cfg = {**cfg, "card_aux": 0.0}
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     xt = torch.tensor(np.transpose(X_tr, (0, 2, 1)), dtype=torch.float32)
-    xe = torch.tensor(np.transpose(X_te, (0, 2, 1)), dtype=torch.float32).to(dev)
+    xe = torch.tensor(np.transpose(X_te, (0, 2, 1)), dtype=torch.float32)
     lt = torch.tensor([LIFT_IDS[l] for l in lift_tr], dtype=torch.long)
-    le = torch.tensor([LIFT_IDS[l] for l in lift_te], dtype=torch.long).to(dev)
+    le = torch.tensor([LIFT_IDS[l] for l in lift_te], dtype=torch.long)
+    drop_arms(xe, _lift_mask(le, cfg.get("drop_arms")))          # phone app: arms not used for these lifts
+    xe, le = xe.to(dev), le.to(dev)
     yt = torch.tensor(np.asarray(y_tr, float), dtype=torch.float32)
     n_feat = 0
     if F_tr is not None:
@@ -359,7 +432,7 @@ def scores(X_tr: np.ndarray, lift_tr: np.ndarray, y_tr: np.ndarray, X_te: np.nda
             order = torch.randperm(n, generator=gen)
             for b in range(0, n, batch):
                 i = order[b:b + batch]
-                xb, ib = _augment(xt[i], perm, gen, it[i] if n_img else None, cfg)
+                xb, ib = _augment(xt[i], perm, gen, it[i] if n_img else None, cfg, lifts=lt[i])
                 xb = xb.to(dev)
                 args = {}
                 if n_feat:
