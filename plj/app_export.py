@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from . import align as AL
+from . import depth3d as D3
 from . import rulebook as RB
 from . import train_eval as TE
 from . import transformer as TF
@@ -207,6 +208,8 @@ def main(argv=None) -> int:
     log = Logger("8_app_export")
     t0 = time.time()
     df, seqs = TE.load_data()
+    # the phone page has no 3D body model (SAM 3D Body is far too big for a phone): rule book without its rules
+    df = df.drop(columns=[c for c in D3.COLS if c in df.columns])
     found = df["found"].fillna(False).astype(bool)
     d = df[found & df["attempt_id"].isin(list(seqs)) & df["lift"].isin(LIFTS)].reset_index(drop=True)
     if args.smoke:                                     # every competition, a few lifts of each

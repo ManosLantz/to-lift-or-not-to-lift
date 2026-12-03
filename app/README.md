@@ -76,7 +76,12 @@ does (3 Dec, `9_sam3d_depth.bat`): SAM 3D Body's hip below the knee in 3D gives 
 squats (vs 0.63, difference +0.11 to +0.13, 95 % CI from +0.05 to +0.19; better at every meet), and only 9-10 %
 of good squats measure above the IPF line instead of 62 %; flagging half of the depth red cards flags 17 % of
 good squats instead of 34 %. "Up" from the camera, the feet plane or the session's feet planes (camera tilt 4-11
-degrees) all agree.
+degrees) all agree. Tuned on the dev competitions only (Worlds and Juniors, never EPF; `test/meet_sam3d_tune.py`):
+225 variants ("up", the IPF hip crease and top of the knee on the mesh surface instead of the joints, legs,
+frames) all score within noise of the measure fixed before the run (dev AUC 0.68-0.76 vs 0.74), so it is kept;
+the smallest 3D knee angle at the bottom is as good (0.76) and both together a little better (0.77, +0.04, CI
++0.01 to +0.07). The meet judges get both as rules of the learned rule book (`plj/depth3d.py`, after
+`9_sam3d_depth.bat all`); the phone page cannot run a 631M-parameter 3D model, so its rule book leaves them out.
 For a squat filmed side-on, the page runs BlazePose Full (MediaPipe's
 pose model in the TF.js conversion, 6.3 MB, loaded only then) on the frames around MoveNet's lowest hip, on
 a crop turned so the torso is upright as in MediaPipe's own pipeline (unturned, it misplaced the legs of a
@@ -128,7 +133,8 @@ Lightning, the model the page uses, has its own fit: 0.067 after it, `test/moven
 | `test/depth_check.js` | BlazePose depth at squat bottoms (the page's depth check, in Node) |
 | `test/meet_depth_jobs.py`, `meet_depth.js`, `meet_depth_eval.py`, `meet_depth_figure.py` | BlazePose vs the pipeline's YOLO depth on meet squats with and without a depth red card (jobs, BlazePose in Node, AUCs, figure) |
 | `test/meet_outline.js`, `meet_outline_eval.py` | the same squats with BlazePose's body outline: the trunk's bottom in the gap between the legs vs the knees |
-| `test/meet_sam3d.py`, `meet_sam3d_eval.py`, `meet_depth_ids.json` | the same squats with a 3D body (SAM 3D Body, on the laptop's GPU: `9_sam3d_depth.bat`): hip below the knee in 3D, "up" from the camera, the feet plane or the session's feet planes |
+| `test/meet_sam3d.py`, `meet_sam3d_eval.py`, `meet_depth_ids.json` | the same squats with a 3D body (SAM 3D Body, on the laptop's GPU: `9_sam3d_depth.bat`): hip below the knee in 3D, "up" from the camera, the feet plane or the session's feet planes; 3D knee angle |
+| `test/meet_sam3d_tune.py` | the 3D depth's variants on the dev competitions only (up, mesh-surface hip crease and knee top, legs, frames) |
 
 ## Build
 

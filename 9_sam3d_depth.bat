@@ -10,10 +10,11 @@ rem       https://huggingface.co/facebook/sam-3d-body-vith
 rem       and request access (wait for the e-mail)
 rem    2. a "read" token: https://huggingface.co/settings/tokens
 rem       (this script asks for it the first time)
-rem  9_sam3d_depth.bat       the 292 squats of the depth test (~1 hour)
-rem  9_sam3d_depth.bat all   every squat (~3 hours; resumes if stopped)
+rem  9_sam3d_depth.bat       the 292 squats of the depth test (~30 min)
+rem  9_sam3d_depth.bat all   every squat (~1-2 hours; resumes if stopped);
+rem    then 3_train_evaluate.bat uses the 3D depth in the judges
 rem  Output: ..\plj_shared\results\sam3d\sam3d_depth.md (+ sheet.jpg,
-rem    features.jsonl, one .npz per squat)
+rem    tuning.md, features.jsonl, one .npz per squat)
 rem ================================================================
 setlocal EnableExtensions
 chcp 65001 >nul
@@ -69,9 +70,12 @@ python app\test\meet_sam3d.py --jobs "%JOBS%" --ckpt "%S3D%\sam-3d-body-vith" --
 if errorlevel 1 goto failed
 python app\test\meet_sam3d_eval.py "%OUT%" --ids app\test\meet_depth_ids.json --jobs "%JOBS%" --sheet 12 > "%OUT%\sam3d_depth.md"
 if errorlevel 1 goto failed
+echo tuning on the dev competitions (a few minutes) ...
+python app\test\meet_sam3d_tune.py "%OUT%" > "%OUT%\tuning.md"
+if errorlevel 1 goto failed
 type "%OUT%\sam3d_depth.md"
 echo.
-echo Finished: %OUT%\sam3d_depth.md and sheet.jpg
+echo Finished: %OUT%\sam3d_depth.md, tuning.md and sheet.jpg
 echo [%date% %time%] finished >> "%LOG%"
 pause
 exit /b 0

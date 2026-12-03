@@ -1,8 +1,11 @@
 """Does SAM 3D Body's 3D hip-below-knee margin (meet_sam3d.py) tell depth red cards from good squats better than the
 pipeline's YOLO depth_margin? AUC overall and per competition on the same squats, a paired bootstrap of the
-difference, and a third measure:
+difference, and three more measures:
   margin_sess   "up" = the median feet-plane normal over the whole session (the main camera does not move within
                 a session, so this averages out per-frame errors in the feet)
+  knee_angle_3d the smallest 3D knee angle around the bottom (plj/depth3d.py; added after tuning on the dev
+                competitions, meet_sam3d_tune.py - its test-meet column is the held-out check)
+  depth_knee    margin_feet and knee_angle_3d together (z-scores, equal weights)
 Markdown on stdout; --sheet N also draws the model's joints on N squats' deepest frames (<out>/sheet.jpg).
 
     python app/test/meet_sam3d_eval.py <out dir of meet_sam3d.py> [--ids ids.json] [--jobs jobs.json --sheet 12]
@@ -14,8 +17,13 @@ import json
 import re
 from pathlib import Path
 
+import sys
+
 import numpy as np
 from sklearn.metrics import roc_auc_score
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from plj import depth3d as D3  # noqa: E402
 
 HIP, KNEE = (9, 10), (11, 12)
 
@@ -42,13 +50,19 @@ def load(out: Path) -> list:
     sess_up = {s: (lambda m: m / np.linalg.norm(m))(np.median(np.array(u), axis=0)) for s, u in ups.items() if u}
     for r in rows:
         up = sess_up.get(session(r["id"]))
-        r["margin_sess"] = None
-        if up is not None and (out / "npz" / f"{r['id']}.npz").exists():
-            kp = np.load(out / "npz" / f"{r['id']}.npz")["kp3d"]
-            v = np.array([margin(k, up) for k in kp])
-            r["margin_sess"] = float(np.nanmax(v)) if np.isfinite(v).any() else None
+        r["margin_sess"] = r["knee_angle_3d"] = None
+        if (out / "npz" / f"{r['id']}.npz").exists():
+            with np.load(out / "npz" / f"{r['id']}.npz") as z:
+                kp = z["kp3d"]
+            r["knee_angle_3d"] = D3.squat_features(kp)["knee_angle_3d"]
+            if up is not None:
+                v = np.array([margin(k, up) for k in kp])
+                r["margin_sess"] = float(np.nanmax(v)) if np.isfinite(v).any() else None
         r["red"] = int(r["card"] == "red")
     keep = [r for r in rows if (r["decision"] == "good" or r["card"] == "red") and r["depth_margin"] is not None]
+    z = lambda k: (lambda v: ((v - np.nanmean(v)) / np.nanstd(v)))(np.array([np.nan if r[k] is None else r[k] for r in keep], float))  # noqa: E731
+    for r, a, b in zip(keep, z("knee_angle_3d"), z("margin_feet")):
+        r["depth_knee"] = float(b - a) if np.isfinite(a) and np.isfinite(b) else None   # + = deeper, like the margins
     return keep, sess_up
 
 
@@ -57,13 +71,13 @@ def auc(rs, key):
     y = [r["red"] for r in rs]
     if len(set(y)) < 2:
         return float("nan"), len(rs)
-    return roc_auc_score(y, [-r[key] for r in rs]), len(rs)       # shallower = more likely red
+    return roc_auc_score(y, [SIGN.get(key, -1) * r[key] for r in rs]), len(rs)   # shallower = more likely red
 
 
 def boot(rs, a, b, n=2000):
     rs = [r for r in rs if all(r.get(k) is not None and np.isfinite(r[k]) for k in (a, b))]
     y = np.array([r["red"] for r in rs])
-    va, vb = -np.array([r[a] for r in rs]), -np.array([r[b] for r in rs])
+    va, vb = SIGN.get(a, -1) * np.array([r[a] for r in rs]), SIGN.get(b, -1) * np.array([r[b] for r in rs])
     rng = np.random.default_rng(0)
     pos, neg = np.where(y == 1)[0], np.where(y == 0)[0]
     d = []
@@ -74,9 +88,10 @@ def boot(rs, a, b, n=2000):
     return np.mean(d), np.percentile(d, 2.5), np.percentile(d, 97.5), roc_auc_score(y, z(va) + z(vb)), len(rs)
 
 
-KEYS = ("depth_margin", "margin_cam", "margin_feet", "margin_sess")
+KEYS = ("depth_margin", "margin_cam", "margin_feet", "margin_sess", "knee_angle_3d", "depth_knee")
 NAMES = {"depth_margin": "YOLO 2D (pipeline)", "margin_cam": "3D, camera up", "margin_feet": "3D, feet-plane up",
-         "margin_sess": "3D, session feet up"}
+         "margin_sess": "3D, session feet up", "knee_angle_3d": "3D knee angle", "depth_knee": "3D depth + knee angle"}
+SIGN = {"knee_angle_3d": 1}                                     # a larger knee angle = shallower
 
 
 def table(rows, title):
@@ -92,7 +107,7 @@ def table(rows, title):
         d, lo, hi, both, n = boot(rows, k, "depth_margin")
         print(f"- {NAMES[k]} - YOLO: {d:+.3f} (95% CI {lo:+.3f} to {hi:+.3f}, n={n}); both together {both:.3f}")
     for k in ("depth_margin", "margin_feet", "margin_sess"):
-        g = np.array([r[k] for r in rows if not r["red"] and r.get(k) is not None])
+        g = np.array([r[k] for r in rows if not r["red"] and r.get(k) is not None], float)
         if len(g):
             print(f"- {NAMES[k]}: good squats measured above the IPF line (< 0.07): {np.mean(g < 0.07):.0%}")
 

@@ -41,6 +41,7 @@ import numpy as np
 
 from . import rules as R
 from . import align as AL
+from . import depth3d as D3
 from . import rulebook as RB
 from .kinematics import LIFTS
 from .paths import SHARED_DIR, Logger, load_streams
@@ -68,6 +69,11 @@ def load_data():
             df["lift"] = df["lift"].fillna(df[col])
     df["y"] = (df["decision"] == "no").astype(int)
     df["y_card"] = np.where(df["decision"] == "good", "good", df["card"].fillna("?"))
+    try:                                   # squat depth from the 3D body model (plj/depth3d.py), if measured
+        df, msg = D3.merge(df, D3.load(SHARED_DIR))
+    except Exception as e:
+        msg = f"3D squat depth not loaded: {e}"
+    df.attrs["depth3d"] = msg
     seq_path = SHARED_DIR / "sequences.npz"
     seqs = {}
     if seq_path.exists():
@@ -100,7 +106,8 @@ def load_sequences(window: str = "lift") -> dict:
 FEATURES = {
     "squat": ["depth_margin", "depth_margin_l", "depth_margin_r", "knee_angle_bottom", "thigh_ratio_bottom", "knee_angle_end",
               "hip_angle_end", "torso_tilt_bottom", "descent_s", "ascent_s", "ascent_redip",
-              "min_ascent_speed", "amplitude", "bottom_conf", "shoulder_ratio", "lifter_height_frac"],
+              "min_ascent_speed", "amplitude", "bottom_conf", "shoulder_ratio", "lifter_height_frac"]
+             + D3.COLS,            # 3D body model (9_sam3d_depth.bat all); absent columns are skipped
     "bench": ["elbow_margin", "elbow_margin_l", "elbow_margin_r", "elbow_angle_bottom", "view_tilt", "pause_s",
               "press_redip", "elbow_angle_end",
               "wrist_asym_end", "hip_rise", "descent_s", "press_s", "amplitude", "bottom_conf",
@@ -731,6 +738,8 @@ def figures(df) -> None:
     key = {"squat": ("depth_margin", "hip below knee at the bottom (body units)"),
            "bench": ("pause_s", "pause on the chest (s)"),
            "deadlift": ("knee_angle_top", "knee angle at lockout (deg)")}
+    if "depth_3d" in df:
+        key["squat"] = ("depth_3d", "hip below knee at the bottom, 3D body model (thigh lengths)")
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.6))
     for ax, lift in zip(axes, LIFTS):
         col, label = key[lift]
@@ -795,6 +804,7 @@ def main(argv=None) -> int:
         imgs = {}
     log(f"{len(df)} attempts, {int(df['y'].sum())} no-lifts, {len(seqs)} sequences, "
         f"{len(imgs)} with CNN image features")
+    log(df.attrs.get("depth3d", ""))
     from .overnight import keep_awake
 
     keep_awake(True)                       # about 1.5 h on the GPU: Windows must not sleep

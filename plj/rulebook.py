@@ -40,6 +40,11 @@ EXTRA = {
     "squat": [
         {"name": "knee bend at the bottom", "feature": "knee_angle_bottom", "dir": "max", "thr": 95.0, "card": "red"},
         {"name": "thigh foreshortening", "feature": "thigh_ratio_bottom", "dir": "max", "thr": 0.85, "card": "red"},
+        # the 3D body model (plj/depth3d.py, 9_sam3d_depth.bat all); squats without it cannot break these.
+        # Rule book line in 3D: hip crease at the top of the knee = hip joint 0.07 thigh lengths below the knee
+        # joint (thigh 4 degrees below parallel); with a typical 30 degree shin lean that is a 55 degree knee
+        {"name": "depth (3D body model)", "feature": "depth_3d", "dir": "min", "thr": 0.07, "card": "red"},
+        {"name": "knee bend at the bottom (3D)", "feature": "knee_angle_3d", "dir": "max", "thr": 55.0, "card": "red"},
     ],
     "bench": [
         {"name": "elbow bend at the bottom", "feature": "elbow_angle_bottom", "dir": "max", "thr": 110.0,
