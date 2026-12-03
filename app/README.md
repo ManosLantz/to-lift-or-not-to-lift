@@ -69,7 +69,9 @@ hip-below-knee margin around the bottom separates depth red cards from good squa
 pipeline's YOLO joints and 0.58 with BlazePose Full on the page's crop (difference +0.05, 95 % bootstrap CI
 -0.03 to +0.12; correlation of the two margins 0.65), and BlazePose puts 56 % of the good squats above the
 IPF line. The camera sees the lifter from the front at an angle, so the thighs point at the lens
-(`test/meet_depth_*`).
+(`test/meet_depth_*`). The body outline (BlazePose's segmentation; Manos's idea, 3 Dec) does no better: the
+bottom of the trunk seen in the gap between the legs, below the knees, gives AUC 0.66 against 0.64 for YOLO on
+the same 238 squats (difference +0.02, CI -0.07 to +0.11; both together 0.68; `test/meet_outline*`).
 For a squat filmed side-on, the page runs BlazePose Full (MediaPipe's
 pose model in the TF.js conversion, 6.3 MB, loaded only then) on the frames around MoveNet's lowest hip, on
 a crop turned so the torso is upright as in MediaPipe's own pipeline (unturned, it misplaced the legs of a
@@ -120,6 +122,7 @@ Lightning, the model the page uses, has its own fit: 0.067 after it, `test/moven
 | `test/cnn_probe.js` | which sequence channels push the CNN to no-lift on phone squats; `DUMP=` writes their sequences (`phone_squats.json`) |
 | `test/depth_check.js` | BlazePose depth at squat bottoms (the page's depth check, in Node) |
 | `test/meet_depth_jobs.py`, `meet_depth.js`, `meet_depth_eval.py`, `meet_depth_figure.py` | BlazePose vs the pipeline's YOLO depth on meet squats with and without a depth red card (jobs, BlazePose in Node, AUCs, figure) |
+| `test/meet_outline.js`, `meet_outline_eval.py` | the same squats with BlazePose's body outline: the trunk's bottom in the gap between the legs vs the knees |
 
 ## Build
 
