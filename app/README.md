@@ -71,7 +71,12 @@ pipeline's YOLO joints and 0.58 with BlazePose Full on the page's crop (differen
 IPF line. The camera sees the lifter from the front at an angle, so the thighs point at the lens
 (`test/meet_depth_*`). The body outline (BlazePose's segmentation; Manos's idea, 3 Dec) does no better: the
 bottom of the trunk seen in the gap between the legs, below the knees, gives AUC 0.66 against 0.64 for YOLO on
-the same 238 squats (difference +0.02, CI -0.07 to +0.11; both together 0.68; `test/meet_outline*`).
+the same 238 squats (difference +0.02, CI -0.07 to +0.11; both together 0.68; `test/meet_outline*`). A 3D body
+does (3 Dec, `9_sam3d_depth.bat`): SAM 3D Body's hip below the knee in 3D gives AUC 0.74-0.75 on the same 292
+squats (vs 0.63, difference +0.11 to +0.13, 95 % CI from +0.05 to +0.19; better at every meet), and only 9-10 %
+of good squats measure above the IPF line instead of 62 %; flagging half of the depth red cards flags 17 % of
+good squats instead of 34 %. "Up" from the camera, the feet plane or the session's feet planes (camera tilt 4-11
+degrees) all agree.
 For a squat filmed side-on, the page runs BlazePose Full (MediaPipe's
 pose model in the TF.js conversion, 6.3 MB, loaded only then) on the frames around MoveNet's lowest hip, on
 a crop turned so the torso is upright as in MediaPipe's own pipeline (unturned, it misplaced the legs of a
