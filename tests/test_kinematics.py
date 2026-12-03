@@ -42,6 +42,21 @@ def test_bench():
     assert f3["pause_s"] < f["pause_s"]
 
 
+def test_bench_lift_near_the_lights_wins():
+    """The lights come 1-4 s after the bench lockout: a bigger movement 12 s earlier (the set-up or the
+    unrack) must not be taken for the lift when a press ends 3 s before the lights."""
+    fs, dur = 15.0, 22.0
+    t = np.arange(0, dur, 1 / fs)
+    s = syn.bump(t, 2.0, 6.0, hold=0.5) + 0.6 * syn.bump(t, 13.0, 17.5, hold=0.6)    # the press: smaller
+    tt, k, c = syn.bench(fs=fs, dur=dur, s=s)
+    sig = kinematics.make_signals(tt, k, c)
+    seg = kinematics.find_lift(sig, "bench", t_ref=20.5)
+    assert 13.0 <= tt[seg["key"]] <= 17.5, tt[seg["key"]]
+    assert kinematics.timing_prior(4.0, 3.0, "bench") == 1.0
+    assert kinematics.timing_prior(13.0, 12.0, "bench") < 0.05
+    assert kinematics.timing_prior(13.0, 12.0, "squat") == 1.0       # other lifts unchanged
+
+
 def test_deadlift():
     guess, seg, f, j = analyse(*syn.deadlift())
     assert guess == "deadlift"

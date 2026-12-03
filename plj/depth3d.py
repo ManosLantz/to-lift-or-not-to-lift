@@ -139,8 +139,8 @@ def load(shared_dir: str | Path | None = None):
     shared = Path(shared_dir)
     src, cache = shared / "results" / "sam3d" / "npz", shared / "depth3d.csv"
     files = list(src.glob("*.npz")) if src.is_dir() else []
-    if not files:
-        return None
+    if not files:                              # the .npz files elsewhere (another computer): the cache alone
+        return pd.read_csv(cache) if cache.exists() else None
     newest = max(f.stat().st_mtime for f in files)
     if cache.exists() and cache.stat().st_mtime >= newest:
         df = pd.read_csv(cache)

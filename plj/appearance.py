@@ -147,7 +147,9 @@ def stream_features(sid: str, net, device: str, log: Logger) -> bool:
         windows.append(("_dec", "crop_t_dec", "crop_box_dec"))       # the 12 s before the lights
     if out.exists():
         o = np.load(out)
-        if [str(a) for a in o["ids"]] == ids and all(f"F{w}" in o for w, _, _ in windows):
+        same_crops = all(k in o and o[k].shape == z[k].shape and np.allclose(o[k], z[k], atol=1e-3)
+                         for _, k, _ in windows)          # step 2 may have moved the lift (--redo-analysis)
+        if [str(a) for a in o["ids"]] == ids and all(f"F{w}" in o for w, _, _ in windows) and same_crops:
             return True
     if not ids:
         return False
@@ -157,7 +159,8 @@ def stream_features(sid: str, net, device: str, log: Logger) -> bool:
         F, Ff, ok = _window_features(sid, z, kt, kb, net, device, log, w)
         result[f"F{w}"], result[f"F{w}_flip"] = F, Ff
         ok_all &= ok
-    np.savez_compressed(out, ids=np.array(ids)[ok_all], **{k: v[ok_all] for k, v in result.items()})
+    np.savez_compressed(out, ids=np.array(ids)[ok_all], **{k: v[ok_all] for k, v in result.items()},
+                        **{k: z[k] for _, k, _ in windows})     # the crop times, to see when they change
     log(f"{sid}: appearance features of {int(ok_all.sum())}/{len(ids)} attempts")
     return True
 

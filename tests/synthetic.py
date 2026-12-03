@@ -60,10 +60,12 @@ def squat(depth_deg=10.0, fs=15.0, dur=8.0, redip=0.0, lock_deg=178.0):
     return t, k, np.ones((len(t), 17))
 
 
-def bench(elbow_below=0.05, pause=0.6, fs=15.0, dur=8.0, redip=0.0):
-    """Lying lifter (torso horizontal). elbow_below: elbow below shoulder at the bottom (torso lengths)."""
+def bench(elbow_below=0.05, pause=0.6, fs=15.0, dur=8.0, redip=0.0, s=None):
+    """Lying lifter (torso horizontal). elbow_below: elbow below shoulder at the bottom (torso lengths).
+    s: the bar's path (0 = arms up, 1 = on the chest) per frame, instead of one press at 2-5 s."""
     t = np.arange(0, dur, 1 / fs)
-    s = bump(t, 2.0, 5.0 + pause, hold=pause)
+    if s is None:
+        s = bump(t, 2.0, 5.0 + pause, hold=pause)
     if redip:
         s = s + redip * 3 * np.exp(-((t - (4.0 + pause)) / 0.15) ** 2)
     k = _empty(len(t))

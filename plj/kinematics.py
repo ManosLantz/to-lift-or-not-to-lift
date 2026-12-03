@@ -382,7 +382,11 @@ def timing_prior(gap_key_s: float, gap_top_s: float, lift: str = "") -> float:
     the spotters are still taking the bar, so a late return to the top costs less.
     Deadlift: the lights come a few seconds after the bar starts going down (no rack, no
     spotters); bending down to the bar during the set-up looks like a lowering but comes
-    much earlier."""
+    much earlier.
+    Bench: the lights come 1-4 s after the lockout (after the rack command); a movement that
+    ended more than ~5 s before them is the lifter setting up, the hand-off or the unrack
+    (3 Dec 2026: a third of the bench lifts were found 7-15 s before the lights, where the
+    judges were at chance, while a later press was among the candidates)."""
     p = 1.0
     if gap_key_s < 0.8:
         p *= 0.15
@@ -392,6 +396,8 @@ def timing_prior(gap_key_s: float, gap_top_s: float, lift: str = "") -> float:
         p *= 0.5
     if lift == "deadlift" and gap_top_s > 6.0:
         p *= float(np.exp(-(gap_top_s - 6.0) / 2.0))
+    if lift == "bench" and gap_top_s > 5.0:
+        p *= float(np.exp(-(gap_top_s - 5.0) / 2.0))
     return p
 
 
