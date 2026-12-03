@@ -70,7 +70,7 @@ def load_data():
     df["y"] = (df["decision"] == "no").astype(int)
     df["y_card"] = np.where(df["decision"] == "good", "good", df["card"].fillna("?"))
     try:                                   # squat depth from the 3D body model (plj/depth3d.py), if measured
-        df, msg = D3.merge(df, D3.load(SHARED_DIR))
+        df, msg = D3.merge(df, D3.load(SHARED_DIR), full_run=D3.complete(SHARED_DIR))
     except Exception as e:
         msg = f"3D squat depth not loaded: {e}"
     df.attrs["depth3d"] = msg

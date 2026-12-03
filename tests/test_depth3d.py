@@ -81,6 +81,23 @@ def test_merge_needs_most_squats_measured():
     assert "depth_3d" not in out and "not used" in msg
     out, msg = D3.merge(df, None)
     assert "depth_3d" not in out
+    out, msg = D3.merge(df, d3.iloc[:5], full_run=True)      # every squat aimed at was done: used
+    assert "depth_3d" in out and "5 of 10" in msg
+    out, msg = D3.merge(df, d3, full_run=False)               # the full run stopped half-way: not used
+    assert "depth_3d" not in out and "not finished" in msg
+
+
+def test_complete_checks_the_full_run(tmp_path):
+    import json
+
+    sam = tmp_path / "results" / "sam3d"
+    (sam / "npz").mkdir(parents=True)
+    assert D3.complete(tmp_path) is None
+    (sam / "jobs_all.json").write_text(json.dumps([{"id": "a1"}, {"id": "a2"}]), encoding="utf-8")
+    np.savez_compressed(sam / "npz" / "a1.npz", kp3d=np.stack([_squat(0.1)]).astype(np.float32))
+    assert D3.complete(tmp_path) is False
+    np.savez_compressed(sam / "npz" / "a2.npz", kp3d=np.stack([_squat(0.1)]).astype(np.float32))
+    assert D3.complete(tmp_path) is True
 
 
 def test_rule_book_uses_3d_rules_only_when_measured():

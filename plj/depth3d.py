@@ -17,7 +17,8 @@ points on the mesh surface for the IPF hip crease and top of the knee, legs, fra
 it, and the 3D knee angle was added (as good alone; the two together a little better).
 
 load() gives one row per squat with an .npz (attempt_id, depth_3d, knee_angle_3d), cached in
-<shared>/depth3d.csv and rebuilt when the .npz files change.
+<shared>/depth3d.csv and rebuilt when the .npz files change; merge() adds them to the attempts only once the
+full run is finished (complete(): every squat in results/sam3d/jobs_all.json has its .npz).
 """
 from __future__ import annotations
 
@@ -117,10 +118,29 @@ def load(shared_dir: str | Path | None = None):
     return df
 
 
-def merge(df, d3=None, min_coverage: float = MIN_COVERAGE):
-    """df (attempts) with the 3D columns added when they cover enough of the located squats, else without them.
-    Returns (df, message). Only part of the squats done (e.g. the 292 of the depth test, mostly depth red cards
-    and good lifts) would teach the judges that a measured squat is a special one, so then they are left out."""
+def complete(shared_dir: str | Path | None = None) -> bool | None:
+    """True when every squat of the full run (results/sam3d/jobs_all.json, written by 9_sam3d_depth.bat all) has
+    its .npz, False when some are missing, None when the full run was never started."""
+    import json
+
+    if shared_dir is None:
+        from .paths import SHARED_DIR as shared_dir
+    sam = Path(shared_dir) / "results" / "sam3d"
+    if not (sam / "jobs_all.json").exists():
+        return None
+    try:
+        ids = {j["id"] for j in json.loads((sam / "jobs_all.json").read_text(encoding="utf-8"))}
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return ids <= {f.stem for f in (sam / "npz").glob("*.npz")}
+
+
+def merge(df, d3=None, full_run: bool | None = None, min_coverage: float = MIN_COVERAGE):
+    """df (attempts) with the 3D columns added when every squat has been through the 3D model (full_run: each
+    squat the job builder could aim at has its .npz) or, without that information, when they cover enough of the
+    located squats; else df without them. Returns (df, message). Only part of the squats done (e.g. the 292 of
+    the depth test, which has every depth red card but only some good squats) would teach the judges that a
+    measured squat is a suspicious one, and would flatter the test competition, so then they are left out."""
     df = df.drop(columns=[c for c in COLS if c in df.columns])
     if d3 is None or not len(d3):
         return df, "3D squat depth: not available (9_sam3d_depth.bat all)"
@@ -130,7 +150,10 @@ def merge(df, d3=None, min_coverage: float = MIN_COVERAGE):
     if "found" in out:
         sq &= out["found"].fillna(False).astype(bool)
     n, have = int(sq.sum()), int((sq & out["depth_3d"].notna()).sum())
-    if n == 0 or have < min_coverage * n:
+    if full_run is False:
+        return df, (f"3D squat depth: {have} of {n} squats measured, the full run is not finished - not used "
+                    f"(run 9_sam3d_depth.bat all again; it resumes)")
+    if n == 0 or (full_run is None and have < min_coverage * n):
         return df, (f"3D squat depth: only {have} of {n} squats measured - not used "
                     f"(run 9_sam3d_depth.bat all first)")
     return out, f"3D squat depth (SAM 3D Body): {have} of {n} squats measured"
