@@ -98,6 +98,11 @@ def test_complete_checks_the_full_run(tmp_path):
     assert D3.complete(tmp_path) is False
     np.savez_compressed(sam / "npz" / "a2.npz", kp3d=np.stack([_squat(0.1)]).astype(np.float32))
     assert D3.complete(tmp_path) is True
+    ids = [{"id": f"b{i}"} for i in range(100)]              # 98 of 100 done: a clip or two unreadable - finished
+    (sam / "jobs_all.json").write_text(json.dumps(ids), encoding="utf-8")
+    for i in range(98):
+        np.savez_compressed(sam / "npz" / f"b{i}.npz", kp3d=np.stack([_squat(0.1)]).astype(np.float32))
+    assert D3.complete(tmp_path) is True
 
 
 def test_rule_book_uses_3d_rules_only_when_measured():

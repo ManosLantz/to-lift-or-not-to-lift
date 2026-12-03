@@ -18,7 +18,7 @@ it, and the 3D knee angle was added (as good alone; the two together a little be
 
 load() gives one row per squat with an .npz (attempt_id, depth_3d, knee_angle_3d), cached in
 <shared>/depth3d.csv and rebuilt when the .npz files change; merge() adds them to the attempts only once the
-full run is finished (complete(): every squat in results/sam3d/jobs_all.json has its .npz).
+full run is finished (complete(): the squats in results/sam3d/jobs_all.json have their .npz).
 """
 from __future__ import annotations
 
@@ -30,6 +30,8 @@ COLS = ["depth_3d", "knee_angle_3d"]
 FEET = list(range(15, 21))                    # MHR70: big toe, small toe, heel of each foot
 LEGS = ((9, 11, 13), (10, 12, 14))            # MHR70: hip, knee, ankle (left, right)
 MIN_COVERAGE = 0.8                             # share of the located squats needed to use the features
+FULL_RUN = 0.97                                # share of the full run's squats done to call it finished (a clip
+                                               # that cannot be read leaves a squat without its .npz)
 
 
 def feet_up(kp: np.ndarray) -> np.ndarray | None:
@@ -119,8 +121,8 @@ def load(shared_dir: str | Path | None = None):
 
 
 def complete(shared_dir: str | Path | None = None) -> bool | None:
-    """True when every squat of the full run (results/sam3d/jobs_all.json, written by 9_sam3d_depth.bat all) has
-    its .npz, False when some are missing, None when the full run was never started."""
+    """True when the squats of the full run (results/sam3d/jobs_all.json, written by 9_sam3d_depth.bat all) have
+    their .npz (at least FULL_RUN of them), False when more are missing, None when the full run was never started."""
     import json
 
     if shared_dir is None:
@@ -132,7 +134,8 @@ def complete(shared_dir: str | Path | None = None) -> bool | None:
         ids = {j["id"] for j in json.loads((sam / "jobs_all.json").read_text(encoding="utf-8"))}
     except (OSError, ValueError, KeyError, TypeError):
         return False
-    return ids <= {f.stem for f in (sam / "npz").glob("*.npz")}
+    have = {f.stem for f in (sam / "npz").glob("*.npz")}
+    return bool(ids) and len(ids & have) >= FULL_RUN * len(ids)
 
 
 def merge(df, d3=None, full_run: bool | None = None, min_coverage: float = MIN_COVERAGE):

@@ -24,6 +24,8 @@ Judges compared, per lift:
     panel-3-first   the first trio tried: rules-learned, gbm and transformer
     panel-copies    three copies of the tuned transformer (its seed networks tf-copy1..3) as the referees
     panel-top3      the three best settings of the search (tf-top1..3, one network each) as the referees
+    rules-learned-2d, panel-3-2d   squats, when the 3D depth is used (plj/depth3d.py): the learned rule book
+                    without its two 3D rules, and panel-3 with that rule book - what the 3D body model adds
 
 Test set = every attempt of `test_competition` (configs/streams.yaml), so the
 judges are tested on a venue and camera set-up they have never seen. When that
@@ -255,6 +257,9 @@ PANELS = {  # name: (judges, jury)
     # tuned transformer, and the three best settings of the search (one network each)
     "panel-copies": (("tf-copy1", "tf-copy2", "tf-copy3"), ()),
     "panel-top3": (("tf-top1", "tf-top2", "tf-top3"), ()),
+    # panel-3 with the rule book without the 3D body model's squat rules (squats, when the 3D depth is used):
+    # what the 3D depth adds to the final judge, in the same run
+    "panel-3-2d": (("rules-learned-2d", "cnn-pose", "transformer-motion"), ()),
 }
 PANEL, JURY = PANELS["panel-5"]
 # whose card the panel shows when the red lights disagree on it: the networks trained on the referees' cards first
@@ -464,6 +469,17 @@ def evaluate(df, seqs, log, imgs=None) -> dict:
         except Exception as e:
             log(f"   rules-learned failed: {e}")
             learned, dfa = None, df
+        learned2d = None
+        if learned and any(c in df.columns for c in D3.COLS):   # the squat rules without the 3D body model's
+            try:
+                args = rule_book_args(df)
+                auto = [c for c in (args["auto_features"] or {}).get("squat", []) if c not in D3.COLS] or None
+                rows2d = tra[found.loc[tr_idx]].drop(columns=[c for c in D3.COLS if c in tra.columns])
+                m2 = RB.fit_lift(rows2d.to_dict("records"), "squat", prior=args["prior"], l1=args["l1"],
+                                 auto_features=auto)
+                learned2d = {"squat": m2} if m2 else None
+            except Exception as e:
+                log(f"   rules-learned-2d failed: {e}")
         for lift in LIFTS:
             trl = tr[(tr["lift"] == lift) & found.loc[tr.index]]
             tel = te[(te["lift"] == lift)]
@@ -491,6 +507,17 @@ def evaluate(df, seqs, log, imgs=None) -> dict:
                 lc["_fallback"] = {aid: q.get("top_card") for aid, q in zip(tel["attempt_id"], lp)}
                 for aid, q in zip(tel["attempt_id"], lp):
                     preds.append({"split": name, "attempt_id": aid, "model": "rules-learned",
+                                  "pred_no": q["decision"] == "no", "score": float(q["p_no"]),
+                                  "pred_card": q["card"] if q["decision"] == "no" else "good"})
+            if learned2d and lift in learned2d:
+                lp2 = RB.predict(learned2d, dfa.loc[tel.index].to_dict("records"))
+                sc2 = np.array([q["p_no"] for q in lp2])
+                res["rules-learned-2d"] = binary_metrics(y, sc2 >= 0.5, sc2)
+                lv["rules-learned-2d"] = {aid: q["decision"] == "no" for aid, q in zip(tel["attempt_id"], lp2)}
+                lc["rules-learned-2d"] = {aid: q["card"] for aid, q in zip(tel["attempt_id"], lp2)}
+                lc["_fallback2d"] = {aid: q.get("top_card") for aid, q in zip(tel["attempt_id"], lp2)}
+                for aid, q in zip(tel["attempt_id"], lp2):
+                    preds.append({"split": name, "attempt_id": aid, "model": "rules-learned-2d",
                                   "pred_no": q["decision"] == "no", "score": float(q["p_no"]),
                                   "pred_card": q["card"] if q["decision"] == "no" else "good"})
             cols = [c for c in FEATURES[lift] if c in df.columns]
@@ -564,7 +591,8 @@ def evaluate(df, seqs, log, imgs=None) -> dict:
             for pname, (judges, jury) in PANELS.items():
                 if not all(j in lv for j in tuple(judges) + tuple(jury)):
                     continue
-                pv = panel_votes(ids, lv, lc, judges, jury, fallback=lc.get("_fallback"), card_pref=CARD_TRUST)
+                fb = lc.get("_fallback2d" if pname.endswith("-2d") else "_fallback")
+                pv = panel_votes(ids, lv, lc, judges, jury, fallback=fb, card_pref=CARD_TRUST)
                 res[pname] = binary_metrics(y, [q["no"] for q in pv], [q["frac"] for q in pv])
                 for aid, q in zip(ids, pv):
                     preds.append({"split": name, "attempt_id": aid, "model": pname, "pred_no": bool(q["no"]),
@@ -700,10 +728,10 @@ def summarise(results: dict, df, preds) -> str:
     if not len(pdf):
         return "\n".join(lines)
     pdf = pdf.merge(df[["attempt_id", "y", "y_card", "lift", "n_white"]], on="attempt_id", how="left")
-    models = ("rules-default", "rules-tuned", "rules-learned", "gbm", "cnn-pose", "transformer",
-              "transformer-motion", "transformer-hybrid", "transformer-image", "ensemble", "panel-3", "panel-5",
-              "panel-3-first", "tf-copy1", "tf-copy2", "tf-copy3", "panel-copies", "tf-top1", "tf-top2", "tf-top3",
-              "panel-top3")
+    models = ("rules-default", "rules-tuned", "rules-learned", "rules-learned-2d", "gbm", "cnn-pose", "transformer",
+              "transformer-motion", "transformer-hybrid", "transformer-image", "ensemble", "panel-3", "panel-3-2d",
+              "panel-5", "panel-3-first", "tf-copy1", "tf-copy2", "tf-copy3", "panel-copies", "tf-top1", "tf-top2",
+              "tf-top3", "panel-top3")
     test_comp = official_test(df)
     if test_comp and (pdf["split"] == f"test: {test_comp}").any():
         lines += [f"## Held-out test competition: {test_comp}", "",
