@@ -60,6 +60,7 @@ held-out competition: balanced accuracy, no-lift precision / recall, card confus
 | exp | `6_experiments.bat`, `7_longer.bat` | longer / bigger transformer training and less data (6), confirmed on the step-3 splits (7) | overnight |
 | app | `8_app_export.bat` | trains the phone page's judges on every competition → `plj_shared/results/app/`; `python app/build.py --standalone ...` builds the page (`docs/`) | ~5 min on the GPU |
 | 3D | `9_sam3d_depth.bat` [`all`] | squat depth from the meet camera with a 3D body model (SAM 3D Body; Hugging Face access needed) vs the 2D skeleton → `plj_shared/results/sam3d/sam3d_depth.md`, `tuning.md`; after `all`, step 3 gives the judges the 3D depth and knee angle (`plj/depth3d.py`) | ~30 min (292 squats), 1–2 h (`all`) |
+| 3D | `10_sam3d_deadlift.bat` | the same 3D body model on the hold at the top of every deadlift: 3D knee and hip angles and torso lean vs the 2D ones, for red cards (soft knees, not erect) → `plj_shared/results/sam3d_deadlift/deadlift_lockout.md` | ~1 h |
 
 Every step can be re-run; finished work is kept.
 

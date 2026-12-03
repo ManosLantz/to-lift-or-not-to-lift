@@ -119,3 +119,19 @@ def test_rule_book_uses_3d_rules_only_when_measured():
     without = [{k: v for k, v in r.items() if k not in D3.COLS} for r in rows]
     m2 = RB.fit(without)["squat"]
     assert not any(q["feature"] in D3.COLS for q in m2["rules"])
+
+
+def test_deadlift_lockout_measures():
+    kp = np.zeros((70, 3))
+    for side, z in ((0, 0.12), (1, -0.12)):
+        h, k, a = D3.LEGS[side]
+        kp[a], kp[k] = [0, 0.08, z], [0, 0.5, z]
+        bend = np.radians(10)                                      # knees 10 degrees short of straight
+        kp[h] = kp[k] + 0.45 * np.array([-np.sin(bend), np.cos(bend), 0])
+        kp[5 + side] = kp[h] + [0.0, 0.5, 0]                       # torso upright
+        big, small, heel = (15, 16, 17) if side == 0 else (18, 19, 20)
+        kp[big], kp[small], kp[heel] = [0.18, 0, z], [0.17, 0, z - 0.03], [-0.06, 0, z]
+    f = D3.deadlift_features(np.stack([_rot(kp, 15, 40)]))      # any camera
+    assert abs(f["knee_angle_top_3d"] - 170) < 1e-6
+    assert abs(f["torso_lean_top_3d"]) < 1e-6
+    assert abs(f["hip_angle_top_3d"] - 170) < 1e-6           # hip-knee line 10 degrees off the upright torso

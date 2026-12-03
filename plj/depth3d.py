@@ -71,6 +71,40 @@ def frame_knee_angle(kp: np.ndarray) -> float:
     return float(np.mean(v)) if v else float("nan")
 
 
+def frame_hip_angle(kp: np.ndarray) -> float:
+    """Hip angle (shoulder-hip-knee) in degrees, both sides averaged: 180 = standing straight."""
+    v = []
+    for s, (h, k, _) in zip((5, 6), LEGS):
+        u1, u2 = kp[s] - kp[h], kp[k] - kp[h]
+        n1, n2 = np.linalg.norm(u1), np.linalg.norm(u2)
+        if n1 > 1e-6 and n2 > 1e-6:
+            v.append(float(np.degrees(np.arccos(np.clip(np.dot(u1, u2) / (n1 * n2), -1.0, 1.0)))))
+    return float(np.mean(v)) if v else float("nan")
+
+
+def frame_torso_lean(kp: np.ndarray) -> float:
+    """Angle of the torso (mid-hip to mid-shoulder) from the feet's "up", degrees: 0 = upright."""
+    up = feet_up(kp)
+    if up is None:
+        return float("nan")
+    t = kp[[5, 6]].mean(0) - kp[[9, 10]].mean(0)
+    n = np.linalg.norm(t)
+    return float(np.degrees(np.arccos(np.clip(np.dot(t, up) / n, -1.0, 1.0)))) if n > 1e-6 else float("nan")
+
+
+def deadlift_features(kp3d: np.ndarray) -> dict:
+    """kp3d: frames x 70 x 3 keypoints during the hold at the top of one deadlift -> the straightest knees and hips
+    and the most upright torso seen (knees locked / standing erect)."""
+    kp3d = np.asarray(kp3d, np.float64)
+    out = {}
+    for name, f, agg in (("knee_angle_top_3d", frame_knee_angle, np.nanmax), ("hip_angle_top_3d", frame_hip_angle,
+                                                                              np.nanmax),
+                         ("torso_lean_top_3d", frame_torso_lean, np.nanmin)):
+        v = np.array([f(k) for k in kp3d], float)
+        out[name] = float(agg(v)) if np.isfinite(v).any() else float("nan")
+    return out
+
+
 def squat_features(kp3d: np.ndarray) -> dict:
     """kp3d: frames x 70 x 3 keypoints around the bottom of one squat -> {depth_3d, knee_angle_3d}."""
     kp3d = np.asarray(kp3d, np.float64)

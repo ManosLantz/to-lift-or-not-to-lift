@@ -135,6 +135,7 @@ Lightning, the model the page uses, has its own fit: 0.067 after it, `test/moven
 | `test/meet_outline.js`, `meet_outline_eval.py` | the same squats with BlazePose's body outline: the trunk's bottom in the gap between the legs vs the knees |
 | `test/meet_sam3d.py`, `meet_sam3d_eval.py`, `meet_depth_ids.json` | the same squats with a 3D body (SAM 3D Body, on the laptop's GPU: `9_sam3d_depth.bat`): hip below the knee in 3D, "up" from the camera, the feet plane or the session's feet planes; 3D knee angle |
 | `test/meet_sam3d_tune.py` | the 3D depth's variants on the dev competitions only (up, mesh-surface hip crease and knee top, legs, frames) |
+| `test/meet_sam3d_deadlift_eval.py` | deadlifts (`meet_depth_jobs.py --deadlifts`, `10_sam3d_deadlift.bat`): 3D knee and hip angles and torso lean at the top vs the pipeline's 2D angles, red cards vs good lifts |
 
 ## Build
 
