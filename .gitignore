@@ -15,6 +15,7 @@ app/test/*.json
 !app/test/movenet_cal.json
 !app/test/movenet_cal_thunder.json
 !app/test/phone_squats.json
+!app/test/meet_depth_ids.json
 app/test/clips/
 app/test/shots*/
 node_modules/

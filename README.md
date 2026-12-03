@@ -58,6 +58,7 @@ held-out competition: balanced accuracy, no-lift precision / recall, card confus
 | opt | `5_optimize.bat` | step 2 again (all attempts, + 12 s decision-window sequences), CNN features for both windows, hyper-parameter search of the skeleton transformer (chosen on the IPF/Junior competitions only), step 3 with the winner | ~9 h |
 | exp | `6_experiments.bat`, `7_longer.bat` | longer / bigger transformer training and less data (6), confirmed on the step-3 splits (7) | overnight |
 | app | `8_app_export.bat` | trains the phone page's judges on every competition → `plj_shared/results/app/`; `python app/build.py --standalone ...` builds the page (`docs/`) | ~5 min on the GPU |
+| 3D | `9_sam3d_depth.bat` [`all`] | squat depth from the meet camera with a 3D body model (SAM 3D Body; Hugging Face access needed) vs the 2D skeleton → `plj_shared/results/sam3d/sam3d_depth.md` | ~1 h (292 squats), ~3 h (`all`) |
 
 Every step can be re-run; finished work is kept.
 

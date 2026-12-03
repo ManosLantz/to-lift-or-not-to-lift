@@ -123,6 +123,7 @@ Lightning, the model the page uses, has its own fit: 0.067 after it, `test/moven
 | `test/depth_check.js` | BlazePose depth at squat bottoms (the page's depth check, in Node) |
 | `test/meet_depth_jobs.py`, `meet_depth.js`, `meet_depth_eval.py`, `meet_depth_figure.py` | BlazePose vs the pipeline's YOLO depth on meet squats with and without a depth red card (jobs, BlazePose in Node, AUCs, figure) |
 | `test/meet_outline.js`, `meet_outline_eval.py` | the same squats with BlazePose's body outline: the trunk's bottom in the gap between the legs vs the knees |
+| `test/meet_sam3d.py`, `meet_sam3d_eval.py`, `meet_depth_ids.json` | the same squats with a 3D body (SAM 3D Body, on the laptop's GPU: `9_sam3d_depth.bat`): hip below the knee in 3D, "up" from the camera, the feet plane or the session's feet planes |
 
 ## Build
 

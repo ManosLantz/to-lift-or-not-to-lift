@@ -2,7 +2,7 @@
 (t_lift_key +- 0.35 s), chosen as the project's pipeline does (shots, then plj.lifter per shot). Writes the jobs
 for meet_depth.js (step 2); meet_depth_eval.py (step 3) compares BlazePose's depth with the pipeline's.
 
-    python app/test/meet_depth_jobs.py <attempts.csv> <plj_data dir> <out.json> [attempt ids ... | --squats]
+    python app/test/meet_depth_jobs.py <attempts.csv> <plj_data dir> <out.json> [attempt ids ... | ids.json | --squats]
 """
 import json
 import sys
@@ -20,6 +20,8 @@ from plj.shots import clip_shots  # noqa: E402
 csv, data, out, *ids = sys.argv[1:]
 df = pd.read_csv(csv)
 sq = df[(df["lift"] == "squat") & df["t_lift_key"].notna()]
+if len(ids) == 1 and ids[0].endswith(".json"):                   # a JSON list of attempt ids
+    ids = json.loads(Path(ids[0]).read_text(encoding="utf-8"))
 if ids and ids != ["--squats"]:
     sq = sq[sq["attempt_id"].isin(ids)]
 data = Path(data)
