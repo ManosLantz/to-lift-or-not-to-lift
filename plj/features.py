@@ -142,15 +142,16 @@ def compute(sig: Signals, lift: str, seg: dict) -> dict:
                 hitch = float(np.max(np.maximum.accumulate(ka) - ka))
         v = np.gradient(fill_gaps(y, n), t)
         seen = not seg.get("partial", False)          # was the pull itself filmed?
+        ended = not seg.get("open_end", False)        # were the end of the hold and the lowering filmed?
         f.update({
             "knee_angle_top": _nan(np.percentile, knee[hold], 80),
             "hip_angle_top": _nan(np.percentile, hip[hold], 80),
             "torso_tilt_top": _nan(np.median, torso_tilt(sig)[hold]),
             "pull_redip": max_drawdown(y[s:k + 1]) if seen else np.nan,
             "hitch_deg": hitch if seen else np.nan,
-            "top_hold_s": float(t[top] - t[k]),
-            "lower_speed": _nan(np.max, v[top:]) if top < n - 1 else np.nan,
-            "lowered_frac": float(seg.get("lowered_frac", np.nan)),   # ~1: bar back on the floor after the hold
+            "top_hold_s": float(t[top] - t[k]) if ended else np.nan,
+            "lower_speed": _nan(np.max, v[top:]) if top < n - 1 and ended else np.nan,
+            "lowered_frac": float(seg.get("lowered_frac", np.nan)) if ended else np.nan,   # ~1: bar back on the floor
             "pull_seen": float(seen),
             "pull_s": float(t[k] - t[s]) if seen else np.nan,
             "top_conf": float(np.nanmean(sig.conf[hold][:, [5, 6, 11, 12, 13, 14]])),

@@ -375,7 +375,7 @@ def runs(valid: np.ndarray, min_len: int = 1) -> list[tuple[int, int]]:
     return out
 
 
-def timing_prior(gap_key_s: float, gap_top_s: float, lift: str = "") -> float:
+def timing_prior(gap_key_s: float, gap_top_s: float, lift: str = "", open_end: bool = False) -> float:
     """Plausibility of a lift whose key moment (bottom / lockout) comes gap_key_s seconds,
     and whose return to the top comes gap_top_s seconds, before the decision lights.
     The referees decide after the key moment; in a failed lift the lights can come while
@@ -386,7 +386,13 @@ def timing_prior(gap_key_s: float, gap_top_s: float, lift: str = "") -> float:
     Bench: the lights come 1-4 s after the lockout (after the rack command); a movement that
     ended more than ~5 s before them is the lifter setting up, the hand-off or the unrack
     (3 Dec 2026: a third of the bench lifts were found 7-15 s before the lights, where the
-    judges were at chance, while a later press was among the candidates)."""
+    judges were at chance, while a later press was among the candidates).
+    Open-ended deadlift (the broadcast cut away during the hold, see _candidates): its lockout
+    must come at least 2 s before the lights, as in 99 % of the clean good deadlifts (hold,
+    "down", lowering, then the lights); a later rise into a cut is the lifter standing up
+    after putting the bar down, so it gets 0 = not a candidate (9 Dec 2026, full pose files:
+    a 0.1 weight still let it win in 5 failed pulls whose real pull was not found, where the
+    picture then showed the lifter walking away)."""
     p = 1.0
     if gap_key_s < 0.8:
         p *= 0.15
@@ -398,6 +404,8 @@ def timing_prior(gap_key_s: float, gap_top_s: float, lift: str = "") -> float:
         p *= float(np.exp(-(gap_top_s - 6.0) / 2.0))
     if lift == "bench" and gap_top_s > 5.0:
         p *= float(np.exp(-(gap_top_s - 5.0) / 2.0))
+    if open_end and gap_key_s < 2.0:
+        return 0.0
     return p
 
 
@@ -440,13 +448,18 @@ def find_lift(sig: Signals, lift: str, y: np.ndarray | None = None, t_ref: float
         yf = median_filter(yf, 5)
     best = None
     for a, b in runs(np.isfinite(yf), int(1.5 * fs)):
-        for c in _candidates(yf[a:b + 1], lift, fs):
+        # meet clips only (t_ref = the lights): a deadlift whose lockout runs into the end of the
+        # stretch (the broadcast cuts away during the hold) is a candidate too, see _candidates
+        for c in _candidates(yf[a:b + 1], lift, fs, open_end=t_ref is not None):
             for key in ("start", "key", "top", "end"):
                 c[key] += a
             amp, cap = c["amplitude"], PLAUSIBLE_AMPLITUDE[lift]
             size = min(amp, cap) / cap if amp <= 1.6 * cap else 0.3 * cap / amp
             c["complete"] = bool(c["start"] > a and c["top"] < b)
-            prior = 1.0 if t_ref is None else timing_prior(t_ref - float(sig.t[c["key"]]), t_ref - float(sig.t[c["top"]]), lift)
+            prior = 1.0 if t_ref is None else timing_prior(t_ref - float(sig.t[c["key"]]), t_ref - float(sig.t[c["top"]]), lift,
+                                                           open_end=c.get("open_end", False))
+            if prior == 0.0:                  # ruled out (a stand-up into a cut), not just unlikely
+                continue
             dur = sig.t[c["key"] if lift == "deadlift" else c["top"]] - sig.t[c["start"]]
             dur_ok = dur >= MIN_DURATION[lift] or c.get("partial", False)
             c["posture_ok"] = posture_ok(sig, lift, c)
@@ -457,7 +470,13 @@ def find_lift(sig: Signals, lift: str, y: np.ndarray | None = None, t_ref: float
     return best
 
 
-def _candidates(yf: np.ndarray, lift: str, fs: float, max_peaks: int = 3) -> list[dict]:
+def _candidates(yf: np.ndarray, lift: str, fs: float, max_peaks: int = 3, open_end: bool = False) -> list[dict]:
+    """Movements in one measurable stretch yf. Deadlift with open_end: the stretch may also END
+    with the lifter at lockout (the broadcast cuts to a close-up or another camera during the
+    hold, 9 Dec 2026: 37 of the 62 deadlifts found > 7 s before the lights had their real pull
+    in the last 7 s, cut off this way, so it was never a candidate). A virtual floor sample after
+    the stretch lets such a lockout count, as an OPEN-ENDED candidate: its lowering is unseen
+    (lowered None) and it is incomplete, like the PARTIAL candidates at the start."""
     n = len(yf)
     if lift == "deadlift":
         max_peaks = 5                           # set-up, pull, standing up after letting go, ...
@@ -485,6 +504,8 @@ def _candidates(yf: np.ndarray, lift: str, fs: float, max_peaks: int = 3) -> lis
     # close-up of the feet or the plates): a virtual floor sample in front lets such a lockout
     # count, as a PARTIAL candidate whose pull was not seen.
     yp = np.r_[np.max(yf[:max(1, int(4 * fs))]), yf]
+    if open_end:
+        yp = np.r_[yp, np.max(yf)]               # virtual floor after the stretch (index n + 1)
     peaks, props = find_peaks(-yp, prominence=MIN_PROMINENCE[lift])
     for i in np.argsort(-props["prominences"])[:max_peaks]:
         k = int(peaks[i])
@@ -499,18 +520,23 @@ def _candidates(yf: np.ndarray, lift: str, fs: float, max_peaks: int = 3) -> lis
             s -= 1
         # end of the hold: the bar starts going back down (at most 4 s after the top)
         e = k
-        while e < min(rb, k + int(4 * fs)) and e + 1 < len(yp) and yp[e + 1] < yp[k] + 0.1 * rise:
+        while e < min(rb, k + int(4 * fs)) and e + 1 <= n and yp[e + 1] < yp[k] + 0.1 * rise:
             e += 1
         top = e
         # lowered: within 2.5 s after the hold the hands go most of the way back down. Standing
         # up after letting go of the bar (after a failed pull, or after the lowering) also lifts
         # the hands to the thighs, but nothing brings them down again. None = not enough frames.
-        after = yp[top:min(len(yp), top + int(2.5 * fs) + 1)]
+        # (Only real samples, 1..n, count: never the virtual floor after an open end.)
+        after = yp[top:min(n + 1, top + int(2.5 * fs) + 1)]
         lowered_frac = float((np.max(after) - yp[k]) / rise) if rise > 0 else float("nan")
         lowered = None if len(after) < int(1.0 * fs) and lowered_frac < 0.6 else bool(lowered_frac >= 0.6)
         partial = s <= 1                          # the rise starts at the first real frame or before
-        s, k, top = max(0, s - 1), max(0, k - 1), max(0, top - 1)
+        opened = bool(open_end and top >= n - int(0.2 * fs) and lowered is not True)
+        if opened:
+            lowered = None                        # the hold runs into the cut: the lowering is unseen
+        s, k, top = max(0, s - 1), max(0, k - 1), max(0, min(top, n) - 1)
         e = min(n - 1, top + int(0.3 * fs))
         out.append({"start": int(s), "key": int(k), "top": int(top), "end": int(e), "amplitude": float(rise),
-                    "lowered": lowered, "lowered_frac": lowered_frac, "partial": bool(partial)})
+                    "lowered": lowered, "lowered_frac": lowered_frac, "partial": bool(partial),
+                    "open_end": opened})
     return out

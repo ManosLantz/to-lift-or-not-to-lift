@@ -18,6 +18,12 @@ def _set(k, i, name, p, off=np.array([0.0, 0.0])):
     k[i, KP["r_" + name]] = p - off
 
 
+def ramp(t, t0, t1):
+    """Smooth 0 -> 1 between t0 and t1 (0 before, 1 after)."""
+    x = np.clip((t - t0) / (t1 - t0), 0, 1)
+    return 0.5 - 0.5 * np.cos(np.pi * x)
+
+
 def bump(t, t0, t1, hold=0.0):
     """0 -> 1 -> 0 smooth profile between t0 and t1 with an optional hold at 1."""
     mid = (t0 + t1) / 2
@@ -86,12 +92,15 @@ def bench(elbow_below=0.05, pause=0.6, fs=15.0, dur=8.0, redip=0.0, s=None):
     return t, k, np.ones((len(t), 17))
 
 
-def deadlift(lock_deg=178.0, fs=15.0, dur=8.0, hold=1.0, redip=0.0):
+def deadlift(lock_deg=178.0, fs=15.0, dur=8.0, hold=1.0, redip=0.0, u=None):
+    """u: the bar's height per frame (0 = floor, 1 = lockout / standing), instead of one pull at 2-4 s."""
     t = np.arange(0, dur, 1 / fs)
-    u = np.clip((t - 2.0) / 2.0, 0, 1)
-    u = 0.5 - 0.5 * np.cos(np.pi * u)                      # 0 at floor -> 1 at lockout
-    down = t > 4.0 + hold
-    u[down] = np.clip(1 - (t[down] - 4.0 - hold) / 1.0, 0, 1)
+    if u is None:
+        u = np.clip((t - 2.0) / 2.0, 0, 1)
+        u = 0.5 - 0.5 * np.cos(np.pi * u)                  # 0 at floor -> 1 at lockout
+        down = t > 4.0 + hold
+        u[down] = np.clip(1 - (t[down] - 4.0 - hold) / 1.0, 0, 1)
+    u = np.asarray(u, dtype=float).copy()
     if redip:
         u = u - redip * 3 * np.exp(-((t - 3.2) / 0.15) ** 2)
     k = _empty(len(t))

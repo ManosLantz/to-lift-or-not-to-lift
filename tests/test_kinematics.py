@@ -113,3 +113,73 @@ def test_session_breaks():
     lifts = kinematics.blocks_from_gaps(times)
     assert lifts[:30] == ["squat"] * 30 and lifts[30:60] == ["bench"] * 30 and lifts[60:] == ["deadlift"] * 30
     assert kinematics.blocks_from_gaps([60 * i for i in range(40)]) is None
+
+
+def _cut(c, t, t0, t1):
+    """The lifter is not seen between t0 and t1 (the broadcast cut to a close-up)."""
+    c = c.copy()
+    c[(t >= t0) & (t < t1)] = 0.0
+    return c
+
+
+def test_deadlift_pull_cut_off_during_the_hold():
+    """9 Dec 2026: the broadcast often cuts away while the lifter holds the lockout, so the pull's
+    stretch of measurable frames ENDS at the lockout. That pull must win over the lifter standing
+    at the bar before the set-up bend, which comes 10+ s before the lights."""
+    fs, dur = 15.0, 20.0
+    t = np.arange(0, dur, 1 / fs)
+    u = 1 - syn.ramp(t, 3.0, 4.0) + syn.ramp(t, 6.0, 8.0)        # stand, bend to the bar, set up, pull
+    u = u - syn.ramp(t, 15.0, 16.0)                              # lowered (unseen) ...
+    u = u + syn.ramp(t, 16.5, 17.5)                              # ... and standing up again
+    tt, k, c = syn.deadlift(fs=fs, dur=dur, u=u)
+    c = _cut(c, tt, 9.0, 16.5)                                   # close-up from 1 s into the hold
+    sig = kinematics.make_signals(tt, k, c)
+    seg = kinematics.find_lift(sig, "deadlift", t_ref=13.0)      # lights 5 s after the lockout
+    assert seg is not None and seg.get("open_end"), seg
+    assert 7.0 <= tt[seg["key"]] <= 8.5, tt[seg["key"]]
+    # phone mode (no lights): unchanged, no open-ended candidates
+    seg0 = kinematics.find_lift(sig, "deadlift")
+    assert seg0 is None or not seg0.get("open_end")
+
+
+def test_deadlift_standing_up_into_a_cut_is_not_the_lift():
+    """A clean pull, hold and lowering, then the lifter stands up right before a cut and the lights:
+    the stand-up (open-ended, lockout < 2 s before the lights) is not a candidate at all."""
+    fs, dur = 15.0, 14.0
+    t = np.arange(0, dur, 1 / fs)
+    u = syn.ramp(t, 3.0, 5.0) - syn.ramp(t, 6.5, 7.5) + syn.ramp(t, 8.5, 9.5)
+    tt, k, c = syn.deadlift(fs=fs, dur=dur, u=u)
+    c = _cut(c, tt, 9.8, dur)
+    sig = kinematics.make_signals(tt, k, c)
+    seg = kinematics.find_lift(sig, "deadlift", t_ref=10.5)
+    assert seg is not None and 4.0 <= tt[seg["key"]] <= 6.0, tt[seg["key"]]
+    assert not seg.get("open_end")
+    assert kinematics.timing_prior(1.0, 0.5, "deadlift", open_end=True) == 0.0
+    assert kinematics.timing_prior(3.0, 0.5, "deadlift", open_end=True) == kinematics.timing_prior(3.0, 0.5, "deadlift")
+
+
+def test_cut_off_deadlift_leaves_the_unseen_lowering_unknown():
+    """The hold and the lowering after the cut are not filmed: no evidence for or against them."""
+    fs, dur = 15.0, 20.0
+    t = np.arange(0, dur, 1 / fs)
+    u = 1 - syn.ramp(t, 3.0, 4.0) + syn.ramp(t, 6.0, 8.0) - syn.ramp(t, 15.0, 16.0)
+    tt, k, c = syn.deadlift(fs=fs, dur=dur, u=u)
+    sig = kinematics.make_signals(tt, k, _cut(c, tt, 8.5, dur))
+    seg = kinematics.find_lift(sig, "deadlift", t_ref=13.0)
+    f = features.compute(sig, "deadlift", seg)
+    assert seg["open_end"] and f["knee_angle_top"] > 165
+    assert np.isnan(f["lowered_frac"]) and np.isnan(f["top_hold_s"]) and np.isnan(f["lower_speed"])
+
+
+def test_stand_up_into_a_cut_is_never_picked_even_without_a_better_candidate():
+    """A failed pull that never shows up as a movement, then the lifter stands up into a cut
+    right before the lights: the stand-up must not be returned (9 Dec 2026: such picks showed
+    the lifter walking away)."""
+    fs, dur = 15.0, 14.0
+    t = np.arange(0, dur, 1 / fs)
+    u = syn.ramp(t, 8.8, 9.8)                    # hands at the floor (failed pull not seen), then up
+    tt, k, c = syn.deadlift(fs=fs, dur=dur, u=u)
+    sig = kinematics.make_signals(tt, k, _cut(c, tt, 9.9, dur))
+    seg = kinematics.find_lift(sig, "deadlift", t_ref=10.8)
+    assert seg is None or not seg.get("open_end"), (tt[seg["key"]], seg)   # a 0.1 weight returned it
+
