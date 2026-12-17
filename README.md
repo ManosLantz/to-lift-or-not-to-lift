@@ -5,6 +5,23 @@ CS472 Computer Vision project (University of Crete, autumn 2026), Emmanouil Lant
 From competition video, decide whether a squat, bench press or deadlift attempt is a
 good lift and, for a no-lift, predict the referee card (red / blue / yellow).
 
+## Results so far (11 Dec 2026, interim)
+
+The final judge is a referee panel. Three models, a learned IPF rule book, a 1D CNN and a pose
+transformer, each give a white or red light, and the majority decides, like the three referees on
+the platform. Data: 2,524 attempts from 3 competitions. Balanced accuracy is the mean of the share
+of good lifts called good and the share of no-lifts called no-lift, so always saying "good lift"
+scores 0.50.
+
+| Balanced accuracy | Squat | Bench | Deadlift | Mean |
+|---|---|---|---|---|
+| EPF European Open Classic 2025, held out (never used for training or for choosing models) | 0.67 | 0.59 | 0.80 | 0.69 |
+| All three competitions, each judged by models trained on the other two | 0.71 | 0.64 | 0.79 | 0.71 |
+
+EPF has only 35 to 63 no-lifts per lift, so the EPF number for a single lift moves by up to about
+0.1 between training runs. This is a course project. The table will be updated with the final run
+before the report, due 15 Jan 2027.
+
 ## Try it on your phone
 
 **https://manoslantz.github.io/to-lift-or-not-to-lift/**: film one squat, bench press or deadlift (or
@@ -13,8 +30,9 @@ trained on the competitions below (learned rule book, 1D CNN, pose transformer) 
 shows the card and the measurements behind them, and replays the video with the skeleton drawn over the
 lifter. Squats filmed from the side also get a depth check (BlazePose: hip below the top of the knee).
 "Live judge" judges reps straight from the camera and keeps each rep's video for a replay.
-Everything runs on the phone, the video is not uploaded (the page downloads about 16 MB). Details:
-[`app/README.md`](app/README.md).
+Everything runs on the phone, the video is not uploaded (the page downloads about 16 MB). It is a
+demo: the referees learned from competition broadcasts, and their accuracy on phone video is not
+known yet. Details: [`app/README.md`](app/README.md).
 
 ## How it works
 
@@ -41,8 +59,8 @@ judges: IPF rules (default and tuned thresholds) · learned rule book (threshold
   reliability of each rule fitted by gradient descent) · gradient boosting · 1D CNN on the pose ·
   skeleton transformer (limbs as tokens, attention over the body and over time) ·
   CNN-transformer hybrid (skeleton tokens + one image token per frame) · image-only transformer ·
-  ensemble (learned rule book + skeleton transformer) · referee panel (learned rules, 1D CNN and
-  pose transformer each give a white or red light with a card, majority decides);
+  ensemble (learned rule book + skeleton transformer) · referee panel, the final judge (learned
+  rules, 1D CNN and pose transformer each give a white or red light with a card, majority decides);
   results per referee card and on technical faults only
   ▼
 held-out competition: balanced accuracy, no-lift precision / recall, card confusion
@@ -123,3 +141,8 @@ python -m pytest                  # unit tests (synthetic videos and stick-figur
 Third-party models in `docs/`: MoveNet Lightning, MultiPose Lightning and BlazePose Full (Google, Apache 2.0) in the
 TensorFlow.js conversions of [@vladmandic/human-models](https://github.com/vladmandic/human-models);
 TensorFlow.js (Apache 2.0) is loaded from jsDelivr.
+
+## Licence
+
+The code in this repository is under the GNU AGPL 3.0 ([`LICENSE`](LICENSE)), the licence of the
+Ultralytics YOLO pose code the pipeline runs on. The third-party models above keep their own licences.
