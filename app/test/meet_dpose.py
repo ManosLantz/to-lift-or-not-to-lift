@@ -108,6 +108,52 @@ def torch_load(path: str, device):
     return torch.load(path, map_location=device, weights_only=False, pickle_module=pm)
 
 
+def unzip_smplx(smplx_dir: str) -> bool:
+    """SMPLX_NEUTRAL.npz in smplx_dir, taken out of a downloaded SMPL-X zip there if needed."""
+    import shutil
+    import zipfile
+
+    d = Path(smplx_dir)
+    target = d / "SMPLX_NEUTRAL.npz"
+    if target.exists():
+        return True
+    for z in sorted(d.glob("*.zip")):
+        with zipfile.ZipFile(z) as zf:
+            names = [n for n in zf.namelist() if n.replace("\\", "/").split("/")[-1] == "SMPLX_NEUTRAL.npz"]
+            if names:
+                with zf.open(names[0]) as src, open(target, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                print(f"SMPLX_NEUTRAL.npz taken out of {z.name}")
+                return True
+    return False
+
+
+def fit_body_model(layer, sd: dict, device) -> None:
+    """The SMPL-X body model the authors trained with. Its arrays are saved in the checkpoint (smpl.smplx.*), so they
+    replace the ones read from SMPLX_NEUTRAL.npz, whichever SMPL-X release that file is (v1.0 has 10 shape
+    components, v1.1 300; D-PoSE uses 11). Without them in the checkpoint, a v1.0 file gets an 11th, empty shape
+    component (the 11th body shape number is then ignored; the pose, which the depth depends on, is not)."""
+    import torch
+
+    took = []
+    for k, v in sd.items():
+        name = k[len("smpl.smplx."):] if k.startswith("smpl.smplx.") else None
+        if name and name in layer._buffers and layer._buffers[name] is not None:
+            layer._buffers[name] = v.to(device=device, dtype=layer._buffers[name].dtype)
+            took.append(name)
+    if layer.shapedirs.shape[-1] < 11:
+        pad = torch.zeros(*layer.shapedirs.shape[:-1], 11 - layer.shapedirs.shape[-1], dtype=layer.shapedirs.dtype,
+                          device=layer.shapedirs.device)
+        layer._buffers["shapedirs"] = torch.cat([layer.shapedirs, pad], -1)
+        print(f"note: the body model has {layer.shapedirs.shape[-1] - pad.shape[-1]} shape components and the "
+              "checkpoint none, an empty 11th was added")
+    layer._num_betas = layer.shapedirs.shape[-1]                  # smplx keeps these counts behind read-only names
+    if getattr(layer, "expr_dirs", None) is not None:
+        layer._num_expression_coeffs = layer.expr_dirs.shape[-1]
+    print(f"body model: {len(took)} SMPL-X arrays from the checkpoint" if took else
+          "body model: SMPL-X arrays from SMPLX_NEUTRAL.npz (none in the checkpoint)")
+
+
 def load_model(repo: str, ckpt: str, smplx_dir: str, device=None):
     """D-PoSE's network (train/models/hmr.py) with the authors' weights. Their demo also loads a person detector and
     a renderer; neither is needed here (the box comes from the pipeline's YOLO joints)."""
@@ -115,9 +161,9 @@ def load_model(repo: str, ckpt: str, smplx_dir: str, device=None):
 
     repo = Path(repo).resolve()
     sys.path.insert(0, str(repo))
-    if not (Path(smplx_dir) / "SMPLX_NEUTRAL.npz").exists():
+    if not unzip_smplx(smplx_dir):
         sys.exit(f"SMPLX_NEUTRAL.npz is missing in {smplx_dir} (free sign-up on https://smpl-x.is.tue.mpg.de, "
-                 "download SMPL-X v1.1 NPZ+PKL, copy models/smplx/SMPLX_NEUTRAL.npz there).")
+                 "download the SMPL-X model, put the zip or SMPLX_NEUTRAL.npz there).")
     from train.core import config as C
     C.SMPLX_MODEL_DIR = str(smplx_dir)
     # The mean pose, shape and camera the regressor starts from are buffers saved in the checkpoint; the file D-PoSE
@@ -138,6 +184,7 @@ def load_model(repo: str, ckpt: str, smplx_dir: str, device=None):
                 pretrained_ckpt=cfg.TRAINING.PRETRAINED_CKPT, hparams=cfg).to(device)
     sd = torch_load(ckpt, device).get("state_dict")
     sd = {k[6:] if k.startswith("model.") else k: v for k, v in sd.items()}
+    fit_body_model(model.smpl.smplx, sd, device)
     own = model.state_dict()
     use = {k: v for k, v in sd.items() if k in own and tuple(own[k].shape) == tuple(v.shape)}
     missing = [k for k in own if k not in use and not k.startswith("smpl.")]   # SMPL-X buffers come from the npz
@@ -268,6 +315,7 @@ def run(jobs: list, model, out: Path, first: list | None, do_all: bool, limit: i
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--download", help="download the weights to this file and stop")
+    ap.add_argument("--unzip-smplx", help="take SMPLX_NEUTRAL.npz out of a SMPL-X zip in this folder and stop")
     ap.add_argument("--jobs")
     ap.add_argument("--repo")
     ap.add_argument("--ckpt")
@@ -280,6 +328,8 @@ def main():
     if a.download:
         download(a.download)
         return
+    if a.unzip_smplx:
+        sys.exit(0 if unzip_smplx(a.unzip_smplx) else 1)
     import torch
 
     if not torch.cuda.is_available():

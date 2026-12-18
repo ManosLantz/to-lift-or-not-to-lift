@@ -6,8 +6,8 @@ rem    same box around the lifter. Compared on the dev competitions
 rem    only (Worlds 2024 and Juniors 2025), never the test meet.
 rem  Before the first run (once):
 rem    1. free account on https://smpl-x.is.tue.mpg.de (Register),
-rem       then Download, "SMPL-X v1.1 (NPZ+PKL)"
-rem    2. from that zip copy models\smplx\SMPLX_NEUTRAL.npz into
+rem       then Download, the SMPL-X model (NPZ)
+rem    2. put the zip (or SMPLX_NEUTRAL.npz from it) into
 rem       %USERPROFILE%\plj_data\dpose\smplx\
 rem    9_sam3d_depth.bat all must have run before (it is the
 rem    comparison, and it made the list of squats and frames).
@@ -37,12 +37,13 @@ if not exist "%DP%\smplx" mkdir "%DP%\smplx"
 if not exist "%OUT%" mkdir "%OUT%"
 echo [%date% %time%] start %* >> "%LOG%"
 
+if not exist "%DP%\smplx\SMPLX_NEUTRAL.npz" python app\test\meet_dpose.py --unzip-smplx "%DP%\smplx"
 if exist "%DP%\smplx\SMPLX_NEUTRAL.npz" goto have_smplx
 echo.
 echo The SMPL-X body model is missing. Once only:
 echo   1. sign up for free on https://smpl-x.is.tue.mpg.de and log in
-echo   2. Download, "SMPL-X v1.1 (NPZ+PKL)"
-echo   3. from the zip copy models\smplx\SMPLX_NEUTRAL.npz into
+echo   2. Download, the SMPL-X model (NPZ)
+echo   3. put the zip (or SMPLX_NEUTRAL.npz from it) into
 echo      %DP%\smplx\
 echo Then run this again.
 start "" "%DP%\smplx"
